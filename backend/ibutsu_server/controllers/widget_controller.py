@@ -73,12 +73,17 @@ def _pre_process_params(params, widget_id=None):
 
 def _typecast_params(widget_id, params):
     """Reduce cognitive complexity"""
-    param_types = {p["name"]: p["type"] for p in WIDGET_TYPES[widget_id]["params"]}
-    for param in params:
+    param_specs = {p["name"]: p for p in WIDGET_TYPES[widget_id]["params"]}
+    param_types = {name: spec["type"] for name, spec in param_specs.items()}
+    for param in list(params):
+        param_spec = param_specs.get(param)
         if isinstance(params[param], list) and param_types.get(param) != "list":
             # This is a horrible hack to try to get around a problem in prod
             # that we can't reproduce locally
             params[param] = params[param][0]
+        if param_spec and params[param] == "" and not param_spec.get("required"):
+            params.pop(param)
+            continue
         if param in param_types and param_types[param] == "integer":
             params[param] = int(params[param])
         elif param in param_types and param_types[param] == "boolean":

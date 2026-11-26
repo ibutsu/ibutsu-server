@@ -33,7 +33,7 @@ def _calculate_slope(x_data):
     return slope
 
 
-def _get_heatmap(additional_filters, builds, group_field, project=None):
+def _get_heatmap(additional_filters, builds, group_field, project=None, count_skips=False):
     """Get Filtered Heatmap Data."""
     filters = additional_filters.split(",")
     if project and is_uuid(project):
@@ -68,12 +68,18 @@ def _get_heatmap(additional_filters, builds, group_field, project=None):
             sub_query.c.id.label("run_id"),
             sub_query.c.group_field_value.label("group_field"),
             sub_query.c.start_time.label("start_time"),
-            func.sum(sub_query.c.summary["failures"].cast(Float)).label("failures"),
-            func.sum(sub_query.c.summary["errors"].cast(Float)).label("errors"),
-            func.sum(sub_query.c.summary["skips"].cast(Float)).label("skips"),
-            func.sum(sub_query.c.summary["xfailures"].cast(Float)).label("xfailures"),
-            func.sum(sub_query.c.summary["xpasses"].cast(Float)).label("xpasses"),
-            func.sum(sub_query.c.summary["tests"].cast(Float)).label("total"),
+            func.coalesce(func.sum(sub_query.c.summary["failures"].cast(Float)), 0).label(
+                "failures"
+            ),
+            func.coalesce(func.sum(sub_query.c.summary["errors"].cast(Float)), 0).label("errors"),
+            func.coalesce(func.sum(sub_query.c.summary["skips"].cast(Float)), 0).label("skips"),
+            func.coalesce(func.sum(sub_query.c.summary["xfailures"].cast(Float)), 0).label(
+                "xfailures"
+            ),
+            func.coalesce(func.sum(sub_query.c.summary["xpasses"].cast(Float)), 0).label(
+                "xpasses"
+            ),
+            func.coalesce(func.sum(sub_query.c.summary["tests"].cast(Float)), 0).label("total"),
         )
         .select_from(sub_query)
         .group_by(sub_query.c.group_field_value, sub_query.c.id, sub_query.c.start_time)
@@ -84,9 +90,12 @@ def _get_heatmap(additional_filters, builds, group_field, project=None):
     subquery = query.subquery()
 
     # create the main query (this allows us to do math on the SQL side)
-    passes = subquery.c.total - (
+    excluded_results = (
         subquery.c.errors + subquery.c.failures + subquery.c.xpasses + subquery.c.xfailures
     )
+    if count_skips:
+        excluded_results += subquery.c.skips
+    passes = subquery.c.total - excluded_results
 
     # Create a fresh select that only uses the subquery, to avoid cartesian product
     query = db.select(
@@ -118,7 +127,16 @@ def _get_heatmap(additional_filters, builds, group_field, project=None):
     return data_with_slope
 
 
-def get_filter_heatmap(additional_filters, builds, group_field, project=None):
+def get_filter_heatmap(
+    additional_filters,
+    builds,
+    group_field,
+    project=None,
+    count_skips=False,
+    skipped_threshold=50,
+    passed_threshold=85,
+):
     """Generate JSON data for a filtered heatmap of runs"""
-    heatmap = _get_heatmap(additional_filters, builds, group_field, project)
+    del skipped_threshold, passed_threshold
+    heatmap = _get_heatmap(additional_filters, builds, group_field, project, count_skips)
     return {"heatmap": heatmap}

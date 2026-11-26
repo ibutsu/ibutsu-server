@@ -194,6 +194,14 @@ def test_widget_endpoints_with_query_params(flask_app, make_project, make_run, a
     # Should return 200, not 400 with UUID validation error
     assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
 
+    response = client.get(
+        "/api/widget/filter-heatmap"
+        f"?builds=10&group_field=component&additional_filters=component=rbac&project={project.id}"
+        "&skipped_threshold=&passed_threshold=",
+        headers=headers,
+    )
+    assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
+
     # Test run-aggregator endpoint (from error logs)
     response = client.get(
         f"/api/widget/run-aggregator?weeks=52&group_field=env&project={project.id}",
