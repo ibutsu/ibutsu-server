@@ -1,10 +1,10 @@
 import logging
 import time
 
+from connexion.exceptions import OAuthProblem
 from flask import current_app
 from jwt import decode as jwt_decode, encode as jwt_encode
 from jwt.exceptions import InvalidTokenError
-from werkzeug.exceptions import Unauthorized
 
 from ibutsu_server.db import db
 from ibutsu_server.db.models import Token
@@ -49,17 +49,18 @@ def decode_token(token):
         logger.debug("Token decoded successfully")
     except InvalidTokenError as error:
         logger.error(f"Invalid token error: {error}")
-        raise Unauthorized from error
+        raise OAuthProblem(detail="Invalid or expired token") from error
 
-    try:
-        tokens = db.session.execute(
-            db.select(Token).where(Token.user_id == decoded_token["sub"])
-        ).scalars()
-        if not tokens:
-            logger.warning(f"No token found for user ID: {decoded_token.get('sub')}")
-            raise Unauthorized("Invalid JWT token")
-        logger.debug(f"Token validated for user ID: {decoded_token.get('sub')}")
-        return decoded_token
-    except Exception as e:
-        logger.error(f"Error validating token in database: {e}")
-        raise
+    user_id = decoded_token.get("sub")
+    if not user_id:
+        logger.warning("Token is missing the 'sub' claim")
+        raise OAuthProblem(detail="Invalid JWT token")
+
+    stored_token = db.session.execute(
+        db.select(Token).where(Token.user_id == user_id, Token.token == token).limit(1)
+    ).scalar_one_or_none()
+    if stored_token is None:
+        logger.warning(f"Presented token is not stored for user ID: {user_id}")
+        raise OAuthProblem(detail="Invalid JWT token")
+    logger.debug(f"Token validated for user ID: {user_id}")
+    return decoded_token

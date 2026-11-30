@@ -2,11 +2,14 @@
 
 import contextlib
 import datetime
+import time
 from collections import OrderedDict
 from http import HTTPStatus
 from unittest.mock import MagicMock, patch
 
 import pytest
+from connexion.exceptions import OAuthProblem
+from jwt import encode as jwt_encode
 from werkzeug.exceptions import BadRequest, Forbidden, InternalServerError, NotFound, Unauthorized
 
 from ibutsu_server.db import db
@@ -972,13 +975,45 @@ class TestJwtUtils:
             # Restore
             client.application.config["JWT_SECRET"] = original
 
-    def test_decode_token_invalid(self, flask_app):
-        """Test decode_token raises Unauthorized for invalid token."""
-
+    @pytest.mark.integration
+    @pytest.mark.parametrize(
+        "case",
+        ["malformed", "no-stored-token", "deleted-token", "missing-sub"],
+    )
+    def test_decode_token_rejected(self, flask_app, make_user, case):
+        """decode_token raises OAuthProblem for invalid, unstored, deleted or sub-less JWTs."""
         client, _ = flask_app
 
-        with client.application.app_context(), pytest.raises(Unauthorized):
-            decode_token("invalid-token")
+        with client.application.app_context():
+            if case == "malformed":
+                presented = "invalid-token"
+            elif case == "missing-sub":
+                presented = jwt_encode(
+                    {"iat": int(time.time()), "exp": int(time.time()) + 60},
+                    client.application.config["JWT_SECRET"],
+                    algorithm="HS256",
+                )
+            else:
+                user = make_user(email=f"{case}@example.com")
+                presented = generate_token(user.id)
+                if case == "deleted-token":
+                    # Another stored token for the same user must not validate this one
+                    db.session.add(Token(name="other", user_id=user.id, token="some-other-jwt"))
+                    db.session.commit()
+            with pytest.raises(OAuthProblem):
+                decode_token(presented)
+
+    @pytest.mark.integration
+    def test_decode_token_accepts_stored_token(self, flask_app, make_user):
+        """A stored JWT validates and returns its claims."""
+        client, _ = flask_app
+
+        with client.application.app_context():
+            user = make_user(email="stored@example.com")
+            presented = generate_token(user.id)
+            db.session.add(Token(name="login-token", user_id=user.id, token=presented))
+            db.session.commit()
+            assert decode_token(presented)["sub"] == str(user.id)
 
 
 # Tests for util/celery_task.py
