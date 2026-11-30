@@ -57,7 +57,7 @@ def flask_app():
     import ibutsu_server.tasks
     from ibutsu_server import _AppRegistry, get_app
     from ibutsu_server.db.base import db, session
-    from ibutsu_server.db.models import Token, User
+    from ibutsu_server.db.models import Token, TokenType, User
     from ibutsu_server.util.jwt import generate_token
 
     logging.getLogger("connexion.operation").setLevel("ERROR")
@@ -104,7 +104,7 @@ def flask_app():
         session.add(test_user)
         session.commit()
         jwt_token = generate_token(test_user.id)
-        token = Token(name="login-token", user=test_user, token=jwt_token)
+        token = Token(name="login-token", type=TokenType.LOGIN, user=test_user, token=jwt_token)
         session.add(token)
         session.commit()
         session.refresh(test_user)

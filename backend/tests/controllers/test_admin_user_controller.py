@@ -4,7 +4,7 @@ import pytest
 
 from ibutsu_server.db import db
 from ibutsu_server.db.base import session
-from ibutsu_server.db.models import Token, User
+from ibutsu_server.db.models import Token, TokenType, User
 
 
 def _mock_task(*args, **kwargs):
@@ -309,7 +309,7 @@ class TestAdminDeleteLastSuperadmin:
             session.add(auth_user)
             session.commit()
             jwt_token = generate_token(auth_user.id)
-            token = Token(name="login-token", user=auth_user, token=jwt_token)
+            token = Token(name="login-token", type=TokenType.LOGIN, user=auth_user, token=jwt_token)
             session.add(token)
             session.commit()
 
