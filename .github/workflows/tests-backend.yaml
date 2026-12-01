@@ -19,6 +19,9 @@ on:
       - '.ruff.toml'
       - 'codecov.yml'
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
