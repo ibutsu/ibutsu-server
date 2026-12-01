@@ -3,10 +3,9 @@ name: Fuzzy API testing with Schemathesis
 on:
   push:
     branches:
-      - master
+      - main
   pull_request:
     types: ["opened", "synchronize", "reopened"]
-  create:
 
 jobs:
   api-tests:
