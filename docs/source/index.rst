@@ -27,6 +27,7 @@ Welcome to Ibutsu's documentation!
    developer-guide/frontend-testing
    developer-guide/alembic-migration
    developer-guide/alembic-commands
+   developer-guide/repository-settings
 
 
 .. toctree::
