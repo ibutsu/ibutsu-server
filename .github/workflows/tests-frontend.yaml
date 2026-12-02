@@ -15,6 +15,9 @@ on:
       - '.github/workflows/tests-frontend.yaml'
       - 'codecov.yml'
 
+permissions:
+  contents: read
+
 jobs:
   lint-test-frontend:
     runs-on: ubuntu-latest
