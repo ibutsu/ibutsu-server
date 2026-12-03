@@ -398,3 +398,19 @@ def test_update_project_non_json(flask_app, make_project, headers_without_json):
         data="not json",
     )
     assert response.status_code in [400, 415]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Authorization": "Bearer not-a-valid-jwt"},
+        {},
+    ],
+    ids=["invalid-token", "no-token"],
+)
+def test_get_project_list_unauthorized(flask_app, headers):
+    """An invalid or missing bearer token yields 401, not a 500."""
+    client, _ = flask_app
+    response = client.get("/api/project", headers=headers)
+    assert response.status_code == 401

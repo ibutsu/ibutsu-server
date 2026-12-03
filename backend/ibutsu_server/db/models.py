@@ -4,10 +4,12 @@ from uuid import uuid4
 
 # SQLAlchemy 2.0+ imports
 from sqlalchemy import (
+    Index,
     Text as sa_text,  # noqa: N813
     cast as sa_cast,
     delete as sqlalchemy_delete,
     func,
+    text,
     update as sqlalchemy_update,
 )
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -398,8 +400,29 @@ class User(Model, ModelMixin):
         session.execute(stmt)
 
 
+LOGIN_TOKEN_NAME = "login-token"  # noqa: S105 - display name of login rows, not a credential
+
+
+class TokenType:
+    """Values of ``Token.type``."""
+
+    API = "api"  # user-created through POST /user/token
+    LOGIN = "login"  # issued by login/auth; at most one per user
+
+
 class Token(Model, ModelMixin):
     __tablename__ = "tokens"
+    __table_args__ = (
+        # One login token per user; any number of API tokens.
+        Index(
+            "uq_tokens_user_id_login_token",
+            "user_id",
+            unique=True,
+            postgresql_where=text(f"type = '{TokenType.LOGIN}'"),
+            sqlite_where=text(f"type = '{TokenType.LOGIN}'"),
+        ),
+    )
+    type = Column(Text, nullable=False, default=TokenType.API, server_default=TokenType.API)
     name = Column(Text, nullable=False)
     token = Column(Text, nullable=False)
     expires = Column(DateTime)

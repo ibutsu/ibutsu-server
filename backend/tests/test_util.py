@@ -2,11 +2,15 @@
 
 import contextlib
 import datetime
+import time
 from collections import OrderedDict
 from http import HTTPStatus
 from unittest.mock import MagicMock, patch
 
 import pytest
+from connexion.exceptions import OAuthProblem
+from jwt import encode as jwt_encode
+from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import BadRequest, Forbidden, InternalServerError, NotFound, Unauthorized
 
 from ibutsu_server.db import db
@@ -20,6 +24,7 @@ from ibutsu_server.db.models import (
     Result,
     Run,
     Token,
+    TokenType,
     User,
     WidgetConfig,
 )
@@ -42,7 +47,7 @@ from ibutsu_server.util import (
 )
 from ibutsu_server.util.admin import validate_admin
 from ibutsu_server.util.celery_task import IbutsuTask
-from ibutsu_server.util.jwt import decode_token, generate_token
+from ibutsu_server.util.jwt import decode_token, generate_token, store_login_token
 from ibutsu_server.util.projects import (
     add_user_filter,
     get_project,
@@ -972,13 +977,133 @@ class TestJwtUtils:
             # Restore
             client.application.config["JWT_SECRET"] = original
 
-    def test_decode_token_invalid(self, flask_app):
-        """Test decode_token raises Unauthorized for invalid token."""
-
+    @pytest.mark.integration
+    @pytest.mark.parametrize(
+        "case",
+        ["malformed", "no-stored-token", "deleted-token", "missing-sub"],
+    )
+    def test_decode_token_rejected(self, flask_app, make_user, case):
+        """decode_token raises OAuthProblem for invalid, unstored, deleted or sub-less JWTs."""
         client, _ = flask_app
 
-        with client.application.app_context(), pytest.raises(Unauthorized):
-            decode_token("invalid-token")
+        with client.application.app_context():
+            if case == "malformed":
+                presented = "invalid-token"
+            elif case == "missing-sub":
+                presented = jwt_encode(
+                    {"iat": int(time.time()), "exp": int(time.time()) + 60},
+                    client.application.config["JWT_SECRET"],
+                    algorithm="HS256",
+                )
+            else:
+                user = make_user(email=f"{case}@example.com")
+                presented = generate_token(user.id)
+                if case == "deleted-token":
+                    # Another stored token for the same user must not validate this one
+                    db.session.add(Token(name="other", user_id=user.id, token="some-other-jwt"))
+                    db.session.commit()
+            with pytest.raises(OAuthProblem):
+                decode_token(presented)
+
+    @pytest.mark.integration
+    def test_decode_token_accepts_stored_token(self, flask_app, make_user):
+        """A stored JWT validates and returns its claims."""
+        client, _ = flask_app
+
+        with client.application.app_context():
+            user = make_user(email="stored@example.com")
+            presented = generate_token(user.id)
+            db.session.add(Token(name="login-token", user_id=user.id, token=presented))
+            db.session.commit()
+            assert decode_token(presented)["sub"] == str(user.id)
+
+    @pytest.mark.integration
+    def test_generate_token_unique_within_same_second(self, flask_app, make_user):
+        """Back-to-back tokens for one user differ even when iat/exp are identical."""
+        client, _ = flask_app
+
+        with client.application.app_context():
+            user = make_user(email="unique@example.com")
+            with patch("ibutsu_server.util.jwt.time.time", return_value=1_800_000_000):
+                assert generate_token(user.id) != generate_token(user.id)
+
+    @pytest.mark.integration
+    def test_store_login_token_replaces_previous(self, flask_app, make_user):
+        """A new login token invalidates the previous one and leaves API tokens alone."""
+        client, _ = flask_app
+
+        with client.application.app_context():
+            user = make_user(email="replace@example.com")
+            # An API token that happens to share the login row's name is not a login token
+            api_jwt = generate_token(user.id)
+            db.session.add(
+                Token(name="login-token", type=TokenType.API, user_id=user.id, token=api_jwt)
+            )
+            db.session.commit()
+            first = generate_token(user.id)
+            second = generate_token(user.id)
+            store_login_token(user.id, first)
+            store_login_token(user.id, second)
+
+            rows = db.session.execute(
+                db.select(Token).where(Token.user_id == user.id, Token.type == TokenType.LOGIN)
+            ).scalars()
+            assert [row.token for row in rows] == [second]
+            assert decode_token(second)["sub"] == str(user.id)
+            with pytest.raises(OAuthProblem):
+                decode_token(first)
+            assert decode_token(api_jwt)["sub"] == str(user.id)
+
+    @pytest.mark.integration
+    @pytest.mark.parametrize(
+        ("token_type", "allowed"),
+        [(TokenType.LOGIN, False), (TokenType.API, True)],
+    )
+    def test_login_token_unique_per_user(self, flask_app, make_user, token_type, allowed):
+        """The database allows one login-type row per user but many API tokens."""
+        client, _ = flask_app
+
+        with client.application.app_context():
+            user = make_user(email=f"{token_type}@example.com")
+            db.session.add(Token(name="login-token", type=token_type, user_id=user.id, token="one"))
+            db.session.commit()
+            db.session.add(Token(name="login-token", type=token_type, user_id=user.id, token="two"))
+            if allowed:
+                db.session.commit()
+            else:
+                with pytest.raises(IntegrityError):
+                    db.session.commit()
+                db.session.rollback()
+
+    @pytest.mark.integration
+    def test_store_login_token_recovers_from_concurrent_insert(self, flask_app, make_user):
+        """Losing the insert race to another login retries as an update instead of failing."""
+        client, _ = flask_app
+
+        with client.application.app_context():
+            user = make_user(email="race@example.com")
+            db.session.add(
+                Token(name="login-token", type=TokenType.LOGIN, user_id=user.id, token="winner")
+            )
+            db.session.commit()
+
+            real_execute = db.session.execute
+            calls = []
+
+            def stale_first_update(*args, **kwargs):
+                # The first UPDATE ran before the competing row was committed
+                calls.append(args)
+                if len(calls) == 1:
+                    return MagicMock(rowcount=0)
+                return real_execute(*args, **kwargs)
+
+            with patch.object(db.session, "execute", side_effect=stale_first_update):
+                store_login_token(user.id, "loser")
+
+            rows = db.session.execute(
+                db.select(Token).where(Token.user_id == user.id, Token.type == TokenType.LOGIN)
+            ).scalars()
+            assert [row.token for row in rows] == ["loser"]
 
 
 # Tests for util/celery_task.py
