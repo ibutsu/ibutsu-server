@@ -37,7 +37,7 @@ dependencies = [
     "pyjwt",
     "python_dateutil",
     "PyYAML",
-    "redis<8",
+    "redis<9",
     "sqlalchemy",
     "sqlalchemy-json",
     "tzdata",
@@ -86,7 +86,7 @@ flower = [
     "flower>=2.0.0",
     "celery",
     "packaging",
-    "redis<8",
+    "redis<9",
     "tzdata",
 ]
 
