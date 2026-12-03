@@ -30,7 +30,7 @@ Layer 1: Gunicorn (Process Manager)
 Layer 2: Uvicorn Worker
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-**Role:** ASGI worker implementation for Gunicorn (``uvicorn.workers.UvicornWorker``)
+**Role:** ASGI worker implementation for Gunicorn (``uvicorn_worker.UvicornWorker``, from the ``uvicorn-worker`` package; the ``uvicorn.workers`` module bundled with Uvicorn is deprecated)
 
 * Provides ASGI protocol support (required for Connexion 3.0)
 * Bridges Gunicorn's process management with async I/O capabilities
@@ -82,7 +82,7 @@ File: ``backend/docker/Dockerfile.backend``
 .. code-block:: dockerfile
 
    CMD ["gunicorn", \
-        "-k", "uvicorn.workers.UvicornWorker", \
+        "-k", "uvicorn_worker.UvicornWorker", \
         "-c", "config.py", \
         "--bind", "0.0.0.0:8080", \
         "--access-logfile", "-", \
@@ -92,7 +92,7 @@ File: ``backend/docker/Dockerfile.backend``
 **Command Breakdown:**
 
 * ``gunicorn`` - Main process manager
-* ``-k uvicorn.workers.UvicornWorker`` - Use Uvicorn as worker class
+* ``-k uvicorn_worker.UvicornWorker`` - Use Uvicorn as worker class
 * ``-c config.py`` - Load configuration from config.py
 * ``--bind 0.0.0.0:8080`` - Listen on all interfaces, port 8080
 * ``--access-logfile -`` - Access logs to stdout

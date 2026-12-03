@@ -1,5 +1,5 @@
 [project]
-version = "3.1.4"
+version = "3.1.5"
 name = "ibutsu_server"
 description = "A system to store and query test results and artifacts"
 authors = [
@@ -77,6 +77,7 @@ server = [
     "starlette",
     "swagger-ui-bundle",
     "uvicorn[standard]",
+    "uvicorn-worker",
 ]
 worker = [
     "gevent>=24.0.0",

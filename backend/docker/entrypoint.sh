@@ -34,7 +34,7 @@ EOF
 # If no arguments provided or first argument starts with a flag, default to gunicorn
 if [[ $# -eq 0 ]] || [[ "${1#-}" != "$1" ]]; then
     exec gunicorn \
-        -k uvicorn.workers.UvicornWorker \
+        -k uvicorn_worker.UvicornWorker \
         -c config.py \
         --bind 0.0.0.0:8080 \
         --access-logfile - \
@@ -49,7 +49,7 @@ case "$1" in
     web|server)
         shift
         exec gunicorn \
-            -k uvicorn.workers.UvicornWorker \
+            -k uvicorn_worker.UvicornWorker \
             -c config.py \
             --bind 0.0.0.0:8080 \
             --access-logfile - \

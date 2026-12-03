@@ -1,8 +1,8 @@
 # hadolint global ignore=DL3002,DL3041,DL3059
-FROM registry.access.redhat.com/ubi9/python-314:1-1795523033 AS builder
+FROM registry.access.redhat.com/ubi9/python-314:9.9-1795523033 AS builder
 
 # renovate: datasource=pypi depName=uv
-ARG UV_VERSION=0.13.9
+ARG UV_VERSION=0.13.10
 ARG UV_GROUPS="server,migrations"
 ARG EXTRA_GROUPS=""
 
@@ -62,7 +62,7 @@ ENTRYPOINT ["/app/entrypoint.sh"]
 # - Gunicorn manages worker processes (scaling, graceful restarts, health monitoring)
 # - UvicornWorker provides ASGI support with uvloop and httptools for performance
 CMD ["gunicorn", \
-     "-k", "uvicorn.workers.UvicornWorker", \
+     "-k", "uvicorn_worker.UvicornWorker", \
      "-c", "config.py", \
      "--bind", "0.0.0.0:8080", \
      "--access-logfile", "-", \

@@ -3,17 +3,19 @@ name: Fuzzy API testing with Schemathesis
 on:
   push:
     branches:
-      - master
+      - main
   pull_request:
     types: ["opened", "synchronize", "reopened"]
-  create:
+
+permissions:
+  contents: read
 
 jobs:
   api-tests:
     runs-on: ubuntu-24.04
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Run fuzzy testing
         run: |
           docker-compose -f docker-compose-fuzz.yml up --build --exit-code-from api-tests
