@@ -76,9 +76,7 @@ def _get_heatmap(additional_filters, builds, group_field, project=None, count_sk
             func.coalesce(func.sum(sub_query.c.summary["xfailures"].cast(Float)), 0).label(
                 "xfailures"
             ),
-            func.coalesce(func.sum(sub_query.c.summary["xpasses"].cast(Float)), 0).label(
-                "xpasses"
-            ),
+            func.coalesce(func.sum(sub_query.c.summary["xpasses"].cast(Float)), 0).label("xpasses"),
             func.coalesce(func.sum(sub_query.c.summary["tests"].cast(Float)), 0).label("total"),
         )
         .select_from(sub_query)
