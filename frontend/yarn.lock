@@ -1948,11 +1948,11 @@ __metadata:
   linkType: hard
 
 "apexcharts@npm:^8.9.1":
-  version: 8.9.1
-  resolution: "apexcharts@npm:8.9.1"
+  version: 8.9.2
+  resolution: "apexcharts@npm:8.9.2"
   dependencies:
     apex-commons: "npm:^0.11.0"
-  checksum: 10c0/45c4d5ed46a2c1d41c4a8bcb8491f3d4b18cc79ff7fbc9c2f982a7c7d8a4b69a74e05b5cb30010ef444eec29a285b0e20f8fb06353f2d185b5b69a2d1c45fcae
+  checksum: 10c0/73494109788699a4ba9f7c7e8faeb280df3f54d748e6f14d95850482a27e4cae00fe4899bdfe9795a3290788fd364825b4019b66545f46259366006384cc1f14
   languageName: node
   linkType: hard
 
