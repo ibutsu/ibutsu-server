@@ -321,6 +321,35 @@ def test_add_widget_config_cleans_invalid_params(flask_app, make_project, auth_h
     assert "another_invalid" not in response_data["params"]
 
 
+def test_add_widget_config_drops_empty_optional_typed_params(flask_app, make_project, auth_headers):
+    """Test add_widget_config drops empty optional non-string parameters."""
+    client, jwt_token = flask_app
+    project = make_project(name="test-project")
+
+    widget_config_data = {
+        "widget": "filter-heatmap",
+        "project_id": str(project.id),
+        "params": {
+            "additional_filters": "component=rbac",
+            "builds": 10,
+            "group_field": "component",
+            "skipped_threshold": "",
+            "passed_threshold": "",
+        },
+    }
+
+    response = client.post(
+        "/api/widget-config",
+        headers=auth_headers(jwt_token),
+        json=widget_config_data,
+    )
+
+    assert response.status_code == 201
+    response_data = response.json()
+    assert "skipped_threshold" not in response_data["params"]
+    assert "passed_threshold" not in response_data["params"]
+
+
 def test_get_widget_config_not_found(flask_app, auth_headers):
     """Test get_widget_config - widget config not found"""
     client, jwt_token = flask_app
