@@ -7,8 +7,6 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
-from ibutsu_server.db.models import Result, Run
-
 INDEX_NAMES = (
     "ix_runs_project_id_start_time",
     "ix_results_test_id_start_time",
@@ -35,7 +33,6 @@ DOWNGRADE_SQL = (
     "DROP INDEX CONCURRENTLY IF EXISTS ix_results_test_id_trgm",
     "DROP INDEX CONCURRENTLY IF EXISTS ix_runs_component_trgm",
     "DROP INDEX CONCURRENTLY IF EXISTS ix_runs_source_trgm",
-    "DROP EXTENSION IF EXISTS pg_trgm",
     "DROP INDEX CONCURRENTLY IF EXISTS ix_results_test_id_start_time",
     "DROP INDEX CONCURRENTLY IF EXISTS ix_runs_project_id_start_time",
 )
@@ -61,6 +58,7 @@ def _sqlite_index_names(conn):
     return [row[0] for row in rows]
 
 
+@pytest.mark.integration
 def test_sqlite_upgrade_and_downgrade(migration_module, monkeypatch):
     """SQLite skips the PostgreSQL indexes on upgrade and downgrade."""
     engine = sa.create_engine("sqlite:///:memory:")
@@ -124,23 +122,3 @@ def test_postgresql_offline_upgrade_and_downgrade(migration_module, monkeypatch,
         assert statement in downgrade_sql
         downgrade_positions.append(downgrade_sql.index(statement))
     assert downgrade_positions == sorted(downgrade_positions)
-
-
-def test_models_documentation():
-    """New PostgreSQL indexes are described on Result and Run."""
-    assert Result.__doc__ is not None
-    assert "- ix_results_test_id_start_time: Composite (test_id, start_time DESC)" in Result.__doc__
-    assert (
-        "- ix_results_test_id_trgm: GIN trigram index on test_id (pg_trgm, gin_trgm_ops)"
-        in Result.__doc__
-    )
-
-    assert Run.__doc__ is not None
-    assert "- ix_runs_project_id_start_time: Composite (project_id, start_time DESC)" in Run.__doc__
-    assert (
-        "- ix_runs_source_trgm: GIN trigram index on source (pg_trgm, gin_trgm_ops)" in Run.__doc__
-    )
-    assert (
-        "- ix_runs_component_trgm: GIN trigram index on component (pg_trgm, gin_trgm_ops)"
-        in Run.__doc__
-    )

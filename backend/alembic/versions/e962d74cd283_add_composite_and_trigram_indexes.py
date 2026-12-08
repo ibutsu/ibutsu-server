@@ -30,33 +30,14 @@ def _is_offline() -> bool:
     return bool(getattr(op.get_context(), "as_sql", False))
 
 
-def _trgm_indexes_remain() -> bool:
-    """Return True when some index still uses the trigram operator class."""
-    bind = op.get_bind()
-    if bind is None or _is_offline():
-        return False
-    row = bind.execute(
-        sa.text(
-            """
-            SELECT 1
-            FROM pg_index AS i
-            JOIN pg_opclass AS oc ON oc.oid = ANY (i.indclass)
-            WHERE oc.opcname = 'gin_trgm_ops'
-            LIMIT 1
-            """
-        )
-    ).fetchone()
-    return row is not None
-
-
 _INVALID_INDEX_SQL = sa.text(
     """
-    SELECT i.indisvalid
+    SELECT i.indisvalid, n.nspname
     FROM pg_index AS i
     JOIN pg_class AS c ON c.oid = i.indexrelid
     JOIN pg_namespace AS n ON n.oid = c.relnamespace
     WHERE c.relname = :index_name
-      AND n.nspname = current_schema()
+      AND i.indrelid = to_regclass(:table_name)
     """
 )
 
@@ -66,11 +47,15 @@ def _drop_invalid_index(index_name: str, table_name: str) -> None:
     bind = op.get_bind()
     if bind is None or _is_offline():
         return
-    row = bind.execute(_INVALID_INDEX_SQL, {"index_name": index_name}).fetchone()
+    row = bind.execute(
+        _INVALID_INDEX_SQL,
+        {"index_name": index_name, "table_name": table_name},
+    ).fetchone()
     if row and not row[0]:
         op.drop_index(
             index_name,
             table_name=table_name,
+            schema=row[1],
             postgresql_concurrently=True,
             if_exists=True,
         )
@@ -164,8 +149,6 @@ def downgrade() -> None:
             postgresql_concurrently=True,
             if_exists=True,
         )
-        if not _trgm_indexes_remain():
-            op.execute("DROP EXTENSION IF EXISTS pg_trgm")
         op.drop_index(
             "ix_results_test_id_start_time",
             table_name="results",
