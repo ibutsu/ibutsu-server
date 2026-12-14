@@ -62,6 +62,9 @@ def _drop_invalid_index(index_name: str, table_name: str) -> None:
 
 
 def upgrade() -> None:
+    # This revision uses PostgreSQL concurrent builds and pg_trgm.
+    # Both are unavailable on SQLite, so the whole revision is skipped there,
+    # including the plain composite indexes in this same block.
     if not _is_postgresql():
         return
 
@@ -78,6 +81,31 @@ def upgrade() -> None:
             postgresql_concurrently=True,
             if_not_exists=True,
         )
+        # Baseline ix_runs_project_id is (project_id), the leading column of
+        # the composite created just above.
+        op.drop_index(
+            "ix_runs_project_id",
+            table_name="runs",
+            postgresql_concurrently=True,
+            if_exists=True,
+        )
+        _drop_invalid_index("ix_results_project_id_start_time", "results")
+        op.create_index(
+            "ix_results_project_id_start_time",
+            "results",
+            ["project_id", sa.text("start_time DESC")],
+            unique=False,
+            postgresql_concurrently=True,
+            if_not_exists=True,
+        )
+        # Baseline ix_results_project_id is (project_id), the leading column of
+        # the composite created just above.
+        op.drop_index(
+            "ix_results_project_id",
+            table_name="results",
+            postgresql_concurrently=True,
+            if_exists=True,
+        )
         _drop_invalid_index("ix_results_test_id_start_time", "results")
         op.create_index(
             "ix_results_test_id_start_time",
@@ -86,6 +114,14 @@ def upgrade() -> None:
             unique=False,
             postgresql_concurrently=True,
             if_not_exists=True,
+        )
+        # Baseline ix_results_test_id is (test_id), the leading column of
+        # the composite created just above.
+        op.drop_index(
+            "ix_results_test_id",
+            table_name="results",
+            postgresql_concurrently=True,
+            if_exists=True,
         )
         # pg_trgm splits text into three-letter pieces. gin_trgm_ops stores
         # those pieces so a middle-of-string search on source, component,
@@ -149,11 +185,44 @@ def downgrade() -> None:
             postgresql_concurrently=True,
             if_exists=True,
         )
+        _drop_invalid_index("ix_results_test_id", "results")
+        op.create_index(
+            "ix_results_test_id",
+            "results",
+            ["test_id"],
+            unique=False,
+            postgresql_concurrently=True,
+            if_not_exists=True,
+        )
         op.drop_index(
             "ix_results_test_id_start_time",
             table_name="results",
             postgresql_concurrently=True,
             if_exists=True,
+        )
+        _drop_invalid_index("ix_results_project_id", "results")
+        op.create_index(
+            "ix_results_project_id",
+            "results",
+            ["project_id"],
+            unique=False,
+            postgresql_concurrently=True,
+            if_not_exists=True,
+        )
+        op.drop_index(
+            "ix_results_project_id_start_time",
+            table_name="results",
+            postgresql_concurrently=True,
+            if_exists=True,
+        )
+        _drop_invalid_index("ix_runs_project_id", "runs")
+        op.create_index(
+            "ix_runs_project_id",
+            "runs",
+            ["project_id"],
+            unique=False,
+            postgresql_concurrently=True,
+            if_not_exists=True,
         )
         op.drop_index(
             "ix_runs_project_id_start_time",

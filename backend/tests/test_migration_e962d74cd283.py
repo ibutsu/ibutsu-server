@@ -9,6 +9,7 @@ from alembic.operations import Operations
 
 INDEX_NAMES = (
     "ix_runs_project_id_start_time",
+    "ix_results_project_id_start_time",
     "ix_results_test_id_start_time",
     "ix_runs_source_trgm",
     "ix_runs_component_trgm",
@@ -18,8 +19,13 @@ INDEX_NAMES = (
 UPGRADE_SQL = (
     "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_runs_project_id_start_time "
     "ON runs (project_id, start_time DESC)",
+    "DROP INDEX CONCURRENTLY IF EXISTS ix_runs_project_id",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_results_project_id_start_time "
+    "ON results (project_id, start_time DESC)",
+    "DROP INDEX CONCURRENTLY IF EXISTS ix_results_project_id",
     "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_results_test_id_start_time "
     "ON results (test_id, start_time DESC)",
+    "DROP INDEX CONCURRENTLY IF EXISTS ix_results_test_id",
     "CREATE EXTENSION IF NOT EXISTS pg_trgm",
     "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_runs_source_trgm "
     "ON runs USING gin (source gin_trgm_ops)",
@@ -33,7 +39,11 @@ DOWNGRADE_SQL = (
     "DROP INDEX CONCURRENTLY IF EXISTS ix_results_test_id_trgm",
     "DROP INDEX CONCURRENTLY IF EXISTS ix_runs_component_trgm",
     "DROP INDEX CONCURRENTLY IF EXISTS ix_runs_source_trgm",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_results_test_id ON results (test_id)",
     "DROP INDEX CONCURRENTLY IF EXISTS ix_results_test_id_start_time",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_results_project_id ON results (project_id)",
+    "DROP INDEX CONCURRENTLY IF EXISTS ix_results_project_id_start_time",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_runs_project_id ON runs (project_id)",
     "DROP INDEX CONCURRENTLY IF EXISTS ix_runs_project_id_start_time",
 )
 
@@ -111,6 +121,8 @@ def test_postgresql_offline_upgrade_and_downgrade(migration_module, monkeypatch,
         assert statement in upgrade_sql
         upgrade_positions.append(upgrade_sql.index(statement))
     assert upgrade_positions == sorted(upgrade_positions)
+    assert upgrade_sql.index("COMMIT;") < upgrade_positions[0]
+    assert upgrade_sql.index("BEGIN;") > upgrade_positions[-1]
 
     buf.seek(0)
     buf.truncate(0)
@@ -122,3 +134,5 @@ def test_postgresql_offline_upgrade_and_downgrade(migration_module, monkeypatch,
         assert statement in downgrade_sql
         downgrade_positions.append(downgrade_sql.index(statement))
     assert downgrade_positions == sorted(downgrade_positions)
+    assert downgrade_sql.index("COMMIT;") < downgrade_positions[0]
+    assert downgrade_sql.index("BEGIN;") > downgrade_positions[-1]

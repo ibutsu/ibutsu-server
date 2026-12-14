@@ -249,6 +249,7 @@ class Result(Model, ModelMixin):
     - ix_results_result_satver_project_id_run_id_snapver: Composite with JSON fields
     - ix_results_requirements: GIN index on data->'requirements'
     - ix_results_tags: GIN index on data->'tags'
+    - ix_results_project_id_start_time: Composite (project_id, start_time DESC)
     - ix_results_test_id_start_time: Composite (test_id, start_time DESC)
     - ix_results_test_id_trgm: GIN trigram index on test_id (pg_trgm, gin_trgm_ops)
     Cross-dialect:
