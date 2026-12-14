@@ -109,10 +109,19 @@ def test_sqlite_upgrade_classifies_rows_dedupes_logins_and_enforces_uniqueness(
 
 
 def test_sqlite_downgrade_drops_index_and_column(migration_module, monkeypatch):
-    """Downgrade removes the index and the type column, leaving login rows by name."""
+    """Downgrade removes the index and column and keeps the name 'login-token' unique."""
     engine = sa.create_engine("sqlite:///:memory:")
+    expires = "2038-12-31 23:59:59"
     try:
-        _create_tokens(engine, [("1", "login-token", "u1", None)])
+        _create_tokens(
+            engine,
+            [
+                ("1", "login-token", "u1", None),
+                # API token created under the login row's name
+                ("2", "login-token", "u1", expires),
+                ("3", "ci", "u1", expires),
+            ],
+        )
 
         with engine.connect() as conn:
             ctx = MigrationContext.configure(conn)
@@ -126,8 +135,11 @@ def test_sqlite_downgrade_drops_index_and_column(migration_module, monkeypatch):
             conn.commit()
             assert migration_module.INDEX_NAME not in _index_names(conn)
 
-            conn.execute(sa.text("INSERT INTO tokens VALUES ('2', 'login-token', 'u1', 'x', NULL)"))
+            names = dict(conn.execute(sa.text("SELECT id, name FROM tokens ORDER BY id")).all())
+            assert names == {"1": "login-token", "2": "login-token-api", "3": "ci"}
+
+            conn.execute(sa.text("INSERT INTO tokens VALUES ('4', 'x', 'u1', 'x', NULL)"))
             count = conn.execute(sa.text("SELECT COUNT(*) FROM tokens")).scalar_one()
-            assert count == 2
+            assert count == 4
     finally:
         engine.dispose()

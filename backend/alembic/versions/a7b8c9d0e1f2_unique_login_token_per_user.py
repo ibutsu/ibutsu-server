@@ -34,6 +34,8 @@ depends_on = None
 logger = logging.getLogger("alembic.versions.a7b8c9d0e1f2")
 
 INDEX_NAME = "uq_tokens_user_id_login_token"
+LEGACY_LOGIN_TOKEN_NAME = "login-token"  # noqa: S105 - row name, not a credential
+RENAMED_API_TOKEN_NAME = "login-token-api"  # noqa: S105 - row name, not a credential
 TABLE_NAME = "tokens"
 COLUMN_NAME = "type"
 TYPE_API = "api"
@@ -67,6 +69,18 @@ _DEDUPE_SQL = sa.text(
 )
 
 
+# Before the type column existed, login logic found its row by name alone. Give API
+# tokens that share the login row's name a distinct one so that lookup stays unique.
+_RENAME_COLLIDING_API_TOKENS_SQL = sa.text(
+    """
+    UPDATE tokens
+    SET name = :new_name
+    WHERE type = 'api'
+      AND name = :old_name
+    """
+)
+
+
 def upgrade() -> None:
     """Add the type column, classify login rows, dedupe them, create the partial index."""
     logger.info("Starting migration %s", revision)
@@ -90,9 +104,16 @@ def downgrade() -> None:
     """Drop the partial unique index and the type column.
 
     Login rows keep their 'login-token' name, so the previous name-based logic
-    still recognises them.
+    still recognises them. API tokens that were named 'login-token' are renamed
+    first: the previous logic looks up the login row by name and would fail with
+    several matches.
     """
     logger.info("Starting downgrade %s", revision)
+    op.execute(
+        _RENAME_COLLIDING_API_TOKENS_SQL.bindparams(
+            old_name=LEGACY_LOGIN_TOKEN_NAME, new_name=RENAMED_API_TOKEN_NAME
+        )
+    )
     op.drop_index(INDEX_NAME, table_name=TABLE_NAME)
     with op.batch_alter_table(TABLE_NAME) as batch_op:
         batch_op.drop_column(COLUMN_NAME)

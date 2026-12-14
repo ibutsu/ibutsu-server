@@ -6,10 +6,12 @@ import time
 from collections import OrderedDict
 from http import HTTPStatus
 from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 import pytest
 from connexion.exceptions import OAuthProblem
 from jwt import encode as jwt_encode
+from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import BadRequest, Forbidden, InternalServerError, NotFound, Unauthorized
 
@@ -1082,27 +1084,40 @@ class TestJwtUtils:
 
         with client.application.app_context():
             user = make_user(email="race@example.com")
-            db.session.add(
-                Token(name="login-token", type=TokenType.LOGIN, user_id=user.id, token="winner")
+            user_id = user.id
+            engine = db.engine
+            competing_row = Token.__table__.insert().values(
+                id=uuid4(),
+                name="login-token",
+                type=TokenType.LOGIN,
+                user_id=user_id,
+                token="winner",
             )
-            db.session.commit()
 
-            real_execute = db.session.execute
-            calls = []
+            raced = []
 
-            def stale_first_update(*args, **kwargs):
-                # The first UPDATE ran before the competing row was committed
-                calls.append(args)
-                if len(calls) == 1:
-                    return MagicMock(rowcount=0)
-                return real_execute(*args, **kwargs)
+            def commit_competing_login(conn, cursor, statement, parameters, context, executemany):
+                # Our UPDATE found no login row; another login commits one before our INSERT.
+                if statement.startswith("UPDATE tokens") and not raced:
+                    raced.append(True)
+                    conn.execute(competing_row)
+                    conn.connection.dbapi_connection.commit()
 
-            with patch.object(db.session, "execute", side_effect=stale_first_update):
-                store_login_token(user.id, "loser")
+            event.listen(engine, "after_cursor_execute", commit_competing_login)
+            try:
+                store_login_token(user_id, "loser")
+            finally:
+                event.remove(engine, "after_cursor_execute", commit_competing_login)
 
-            rows = db.session.execute(
-                db.select(Token).where(Token.user_id == user.id, Token.type == TokenType.LOGIN)
-            ).scalars()
+            assert raced, "the competing login was never injected"
+
+            rows = (
+                db.session.execute(
+                    db.select(Token).where(Token.user_id == user_id, Token.type == TokenType.LOGIN)
+                )
+                .scalars()
+                .all()
+            )
             assert [row.token for row in rows] == ["loser"]
 
 
