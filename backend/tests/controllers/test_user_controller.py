@@ -248,6 +248,54 @@ def test_get_token_not_found(flask_app, auth_headers):
     assert response.status_code == 404
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize("token_type", ["login", "api"])
+def test_get_token_hides_login_tokens(flask_app, auth_headers, token_type):
+    """get_token returns the owner's API tokens but 404s on login tokens, whatever the name."""
+    client, jwt_token = flask_app
+
+    with client.application.app_context():
+        test_user = User.query.filter_by(email="test@example.com").first()
+        if token_type == "login":
+            # the auth fixture already stored this user's login row
+            token = Token.query.filter_by(user_id=test_user.id, type="login").one()
+            token.name = "session"
+        else:
+            token = Token(name="login-token", type="api", user_id=test_user.id, token="secret-jwt")
+            session.add(token)
+        secret = token.token if token_type == "login" else "secret-jwt"
+        session.commit()
+        token_id = token.id
+
+    response = client.get(f"/api/user/token/{token_id}", headers=auth_headers(jwt_token))
+    if token_type == "login":
+        assert response.status_code == 404, f"Response body is : {response.text}"
+        assert secret not in response.text
+    else:
+        assert response.status_code == 200, f"Response body is : {response.text}"
+        assert response.json()["token"] == "secret-jwt"
+
+
+@pytest.mark.integration
+def test_delete_token_hides_login_tokens(flask_app, auth_headers):
+    """delete_token 404s on a login token, whatever its name, and leaves the row in place."""
+    client, jwt_token = flask_app
+
+    with client.application.app_context():
+        test_user = User.query.filter_by(email="test@example.com").first()
+        # the auth fixture already stored this user's login row
+        token = Token.query.filter_by(user_id=test_user.id, type="login").one()
+        token.name = "session"
+        session.commit()
+        token_id = token.id
+
+    response = client.delete(f"/api/user/token/{token_id}", headers=auth_headers(jwt_token))
+    assert response.status_code == 404, f"Response body is : {response.text}"
+
+    with client.application.app_context():
+        assert db.session.get(Token, token_id) is not None
+
+
 def test_get_token_forbidden_other_user(flask_app, auth_headers, make_user):
     """Test case for get_token - cannot access another user's token"""
     client, jwt_token = flask_app
@@ -373,11 +421,41 @@ def test_add_token_with_string_expires(flask_app, auth_headers):
         assert response_data["name"] == "test-token-string-expires"
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize("body_extra", [{}, {"type": "login"}], ids=["no-type", "client-type"])
+def test_add_token_is_always_api_type(flask_app, auth_headers, body_extra):
+    """Created tokens are API tokens, even when named like a login row or sent a type."""
+    client, jwt_token = flask_app
+    headers = auth_headers(jwt_token)
+    expiry = datetime.now(UTC) + timedelta(days=30)
+
+    response = client.post(
+        "/api/user/token",
+        headers=headers,
+        json={"name": "login-token", "expires": expiry.isoformat(), **body_extra},
+    )
+    assert response.status_code == 201, f"Response body is : {response.text}"
+
+    with client.application.app_context():
+        created = db.session.get(Token, response.json()["id"])
+        assert created.type == "api"
+        # the login row from the auth fixture is untouched
+        assert Token.query.filter_by(type="login").count() == 1
+
+
 def test_get_token_list_excludes_login_tokens(flask_app, auth_headers):
-    """Test case for get_token_list - should not include login-token"""
+    """get_token_list filters on the token type, not the name."""
     client, jwt_token = flask_app
 
     headers = auth_headers(jwt_token)
+    with client.application.app_context():
+        login_row = Token.query.filter_by(type="login").one()
+        # A login row under another name stays hidden; an API token named like a login row shows
+        login_row.name = "session"
+        session.add(
+            Token(name="login-token", type="api", user_id=login_row.user_id, token="api-jwt")
+        )
+        session.commit()
     response = client.get(
         "/api/user/token",
         headers=headers,
@@ -385,9 +463,7 @@ def test_get_token_list_excludes_login_tokens(flask_app, auth_headers):
     assert response.status_code == 200, f"Response body is : {response.text}"
 
     response_data = response.json()
-    # Verify no token has name "login-token"
-    token_names = [token["name"] for token in response_data["tokens"]]
-    assert "login-token" not in token_names
+    assert [(t["name"], t["type"]) for t in response_data["tokens"]] == [("login-token", "api")]
 
 
 @pytest.mark.parametrize(

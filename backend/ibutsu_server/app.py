@@ -13,6 +13,7 @@ from typing import Any
 
 import connexion
 import flask
+from connexion.exceptions import ProblemException
 from flask_mail import Mail
 from sqlalchemy import create_engine
 from sqlalchemy.engine.url import URL as SQLA_URL
@@ -251,7 +252,10 @@ def get_app(**extra_config):
             return HTTPStatus.UNAUTHORIZED.phrase, HTTPStatus.UNAUTHORIZED
 
         # Decode token - Flask routes already have app_context
-        user_id = decode_token(token).get("sub")
+        try:
+            user_id = decode_token(token).get("sub")
+        except ProblemException:
+            return HTTPStatus.UNAUTHORIZED.phrase, HTTPStatus.UNAUTHORIZED
         if not user_id:
             return HTTPStatus.UNAUTHORIZED.phrase, HTTPStatus.UNAUTHORIZED
 

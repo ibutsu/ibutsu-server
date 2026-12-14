@@ -13,8 +13,8 @@ from ibutsu_server.auth import MAX_PASSWORD_BYTES, validate_password_length
 from ibutsu_server.constants import LOCALHOST, RESPONSE_JSON_REQ
 from ibutsu_server.db import db
 from ibutsu_server.db.base import session
-from ibutsu_server.db.models import Token, User
-from ibutsu_server.util.jwt import generate_token
+from ibutsu_server.db.models import User
+from ibutsu_server.util.jwt import generate_token, store_login_token
 from ibutsu_server.util.keycloak import get_keycloak_config, get_user_from_keycloak
 from ibutsu_server.util.login import validate_activation_code
 from ibutsu_server.util.oauth import get_provider_config, get_user_from_provider
@@ -89,16 +89,6 @@ def _get_user_from_provider(provider, provider_config, code):
     return user
 
 
-def _find_or_create_token(token_name, user):
-    """To reduce cognitive complexity"""
-    token = db.session.execute(
-        db.select(Token).where(Token.name == token_name, Token.user_id == user.id)
-    ).scalar_one_or_none()
-    if not token:
-        token = Token(name=token_name, user_id=user.id)
-    return token
-
-
 def login(body=None):
     """login
 
@@ -134,14 +124,7 @@ def login(body=None):
                 "message": "User account is inactive",
             }, HTTPStatus.UNAUTHORIZED
         login_token = generate_token(user.id)
-        token = db.session.execute(
-            db.select(Token).where(Token.name == "login-token", Token.user_id == user.id)
-        ).scalar_one_or_none()
-        if not token:
-            token = Token(name="login-token", user_id=user.id)
-        token.token = login_token
-        session.add(token)
-        session.commit()
+        store_login_token(user.id, login_token)
         return {"name": user.name, "email": user.email, "token": login_token}
 
     # Invalid credentials or login disabled
@@ -206,10 +189,7 @@ def auth(provider):
     if not user:
         return HTTPStatus.UNAUTHORIZED.phrase, HTTPStatus.UNAUTHORIZED
     jwt_token = generate_token(user.id)
-    token = _find_or_create_token("login-token", user)
-    token.token = jwt_token
-    session.add(token)
-    session.commit()
+    store_login_token(user.id, jwt_token)
     if provider == "keycloak":
         query_params = urlencode({"email": user.email, "name": user.name, "token": jwt_token})
         return redirect(f"{frontend_url}?{query_params}")

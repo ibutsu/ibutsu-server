@@ -6,7 +6,7 @@ from flask import request
 from ibutsu_server.constants import RESPONSE_JSON_REQ
 from ibutsu_server.db import db
 from ibutsu_server.db.base import session
-from ibutsu_server.db.models import Token, User
+from ibutsu_server.db.models import Token, TokenType, User
 from ibutsu_server.util.jwt import generate_token
 from ibutsu_server.util.query import get_offset
 from ibutsu_server.util.uuid import validate_uuid
@@ -66,7 +66,7 @@ def get_token_list(page=1, page_size=25, token_info=None, user=None):
     if not user:
         return HTTPStatus.UNAUTHORIZED.phrase, HTTPStatus.UNAUTHORIZED
 
-    query = db.select(Token).where(Token.user == user, Token.name != "login-token")
+    query = db.select(Token).where(Token.user == user, Token.type != TokenType.LOGIN)
     total_items = db.session.execute(
         db.select(db.func.count()).select_from(query.subquery())
     ).scalar()
@@ -95,7 +95,9 @@ def get_token(id_, token_info=None, user=None):
     """
     user = db.session.get(User, user)
     token = db.session.get(Token, id_)
-    if not token:
+    # Login tokens are session credentials, not user-managed tokens: like the list
+    # endpoint, never expose them.
+    if not token or token.type == TokenType.LOGIN:
         return "Token not found", HTTPStatus.NOT_FOUND
     if token.user != user:
         return HTTPStatus.FORBIDDEN.phrase, HTTPStatus.FORBIDDEN
@@ -113,7 +115,7 @@ def delete_token(id_, token_info=None, user=None):
     """
     user = db.session.get(User, user)
     token = db.session.get(Token, id_)
-    if not token:
+    if not token or token.type == TokenType.LOGIN:
         return HTTPStatus.NOT_FOUND.phrase, HTTPStatus.NOT_FOUND
     if token.user != user:
         return HTTPStatus.FORBIDDEN.phrase, HTTPStatus.FORBIDDEN
@@ -139,6 +141,8 @@ def add_token(body=None, token_info=None, user=None):
     body_data = body if body is not None else request.get_json()
     token = Token.from_dict(**body_data)
     token.user = user
+    # Clients must not choose the type; only login/auth issue login tokens
+    token.type = TokenType.API
     # token.expires is already parsed by from_dict if it was a string
     if isinstance(token.expires, str):
         token.expires = datetime.fromisoformat(token.expires.replace("Z", "+00:00"))

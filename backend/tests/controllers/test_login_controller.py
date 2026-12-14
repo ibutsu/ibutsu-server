@@ -4,14 +4,13 @@ from unittest.mock import patch
 import pytest
 
 from ibutsu_server.controllers.login_controller import (
-    _find_or_create_token,
     _get_provider_config,
     _get_user_from_provider,
     activate,
 )
 from ibutsu_server.db import db
 from ibutsu_server.db.base import session
-from ibutsu_server.db.models import Token, User
+from ibutsu_server.db.models import Token, TokenType, User
 
 
 @patch("ibutsu_server.controllers.login_controller.generate_token")
@@ -479,11 +478,11 @@ def test_login_creates_or_updates_token(flask_app):
         response_data = response.json()
         assert response_data["token"] == "second-token"
 
-    # Verify only one login-token exists
+    # Verify only one login token exists
     with client.application.app_context():
         tokens = (
             db.session.execute(
-                db.select(Token).where(Token.user_id == user_id, Token.name == "login-token")
+                db.select(Token).where(Token.user_id == user_id, Token.type == TokenType.LOGIN)
             )
             .scalars()
             .all()
@@ -763,37 +762,6 @@ def test_get_user_from_provider_token_error(flask_app):
             result = _get_user_from_provider("github", provider_config, "auth-code")
             # Returns None when token exchange fails
             assert result is None
-
-
-def test_find_or_create_token_existing(flask_app, make_user):
-    """Test _find_or_create_token finds existing token"""
-    client, _jwt_token = flask_app
-
-    with client.application.app_context():
-        user = make_user(email="findtoken@example.com")
-
-        # Create existing token
-        existing_token = Token(name="login-token", user_id=user.id, token="old-token")
-        session.add(existing_token)
-        session.commit()
-        token_id = existing_token.id
-
-        # Should find and return existing token
-        found_token = _find_or_create_token("login-token", user)
-        assert found_token.id == token_id
-
-
-def test_find_or_create_token_new(flask_app, make_user):
-    """Test _find_or_create_token creates new token when not found"""
-    client, _jwt_token = flask_app
-
-    with client.application.app_context():
-        user = make_user(email="newtoken@example.com")
-
-        # Should create new token
-        token = _find_or_create_token("new-token", user)
-        assert token.name == "new-token"
-        assert token.user_id == user.id
 
 
 def test_auth_returns_unauthorized_when_no_user(flask_app):
