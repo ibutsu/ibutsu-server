@@ -9,13 +9,17 @@ from alembic.operations import Operations
 
 INDEX_NAMES = ("ix_results_project_id_start_time",)
 
+# Offline there is no catalog to check for an invalid index left by an interrupted
+# build, so each upgrade/downgrade first drops the index it is about to create.
 UPGRADE_SQL = (
+    "DROP INDEX CONCURRENTLY IF EXISTS ix_results_project_id_start_time",
     "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_results_project_id_start_time "
     "ON results (project_id, start_time DESC)",
     "DROP INDEX CONCURRENTLY IF EXISTS ix_results_project_id",
 )
 
 DOWNGRADE_SQL = (
+    "DROP INDEX CONCURRENTLY IF EXISTS ix_results_project_id",
     "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_results_project_id ON results (project_id)",
     "DROP INDEX CONCURRENTLY IF EXISTS ix_results_project_id_start_time",
 )
@@ -87,13 +91,12 @@ def test_sqlite_upgrade_and_downgrade(migration_module, monkeypatch):
 
 
 def _assert_ordered_in_autocommit_block(sql, statements):
-    positions = []
-    for statement in statements:
-        assert statement in sql
-        positions.append(sql.index(statement))
-    assert positions == sorted(positions)
-    assert sql.index("COMMIT;") < positions[0]
-    assert sql.index("BEGIN;") > positions[-1]
+    """The block between COMMIT and BEGIN holds exactly these statements, in order."""
+    start = sql.index("COMMIT;") + len("COMMIT;")
+    end = sql.rindex("BEGIN;")
+    assert start < end
+    emitted = [" ".join(part.split()) for part in sql[start:end].split(";") if part.strip()]
+    assert emitted == list(statements)
 
 
 @pytest.mark.parametrize("bind_returns_none", [False, True])
@@ -112,6 +115,7 @@ def test_postgresql_offline_upgrade_and_downgrade(migration_module, monkeypatch,
     upgrade_sql = buf.getvalue()
     _assert_ordered_in_autocommit_block(upgrade_sql, UPGRADE_SQL)
     assert upgrade_sql.count("CREATE INDEX") == 1
+    assert "pg_index" not in upgrade_sql
 
     buf.seek(0)
     buf.truncate(0)
