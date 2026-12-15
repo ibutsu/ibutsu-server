@@ -742,7 +742,7 @@ OKD/OpenShift Template
       database-password: ${POSTGRESQL_PASSWORD}
       database-user: ${POSTGRESQL_USER}
   # ===============================================
-  # Redis
+  # Valkey (Redis-compatible; clients keep using redis:// URLs)
   # ===============================================
   - kind: DeploymentConfig
     apiVersion: v1
@@ -770,7 +770,10 @@ OKD/OpenShift Template
                 secretKeyRef:
                   key: database-password
                   name: redis
-            image: redis
+            image: registry.access.redhat.com/hi/valkey:8
+            args:
+            - --requirepass
+            - $(REDIS_PASSWORD)
             imagePullPolicy: IfNotPresent
             livenessProbe:
               failureThreshold: 3
@@ -791,7 +794,7 @@ OKD/OpenShift Template
                 - '-i'
                 - '-c'
                 - >-
-                  test "$(redis-cli -h 127.0.0.1 -a $REDIS_PASSWORD ping)" ==
+                  test "$(valkey-cli -h 127.0.0.1 -a $REDIS_PASSWORD ping)" ==
                   "PONG"
               failureThreshold: 3
               initialDelaySeconds: 5
@@ -807,7 +810,7 @@ OKD/OpenShift Template
             terminationMessagePath: /dev/termination-log
             terminationMessagePolicy: File
             volumeMounts:
-            - mountPath: /var/lib/redis/data
+            - mountPath: /data
               name: redis-data
           dnsPolicy: ClusterFirst
           restartPolicy: Always
@@ -816,15 +819,6 @@ OKD/OpenShift Template
             persistentVolumeClaim:
               claimName: redis
       triggers:
-      - imageChangeParams:
-          automatic: true
-          containerNames:
-            - redis
-          from:
-            kind: ImageStreamTag
-            name: redis:3.2
-            namespace: openshift
-        type: ImageChange
       - type: ConfigChange
   # -----------------------------------------------
   - kind: Service

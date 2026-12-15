@@ -4,7 +4,7 @@ apiVersion: template.openshift.io/v1
 metadata:
   name: ibutsu-redis-template
 # ===============================================
-# Redis
+# Valkey (Redis-compatible; clients keep using redis:// URLs)
 # ===============================================
 objects:
 - kind: DeploymentConfig
@@ -33,7 +33,10 @@ objects:
               secretKeyRef:
                 key: database-password
                 name: redis
-          image: redis
+          image: registry.access.redhat.com/hi/valkey:8
+          args:
+          - --requirepass
+          - $(REDIS_PASSWORD)
           imagePullPolicy: IfNotPresent
           livenessProbe:
             failureThreshold: 3
@@ -54,7 +57,7 @@ objects:
               - '-i'
               - '-c'
               - >-
-                test "$(redis-cli -h 127.0.0.1 -a $REDIS_PASSWORD ping)" ==
+                test "$(valkey-cli -h 127.0.0.1 -a $REDIS_PASSWORD ping)" ==
                 "PONG"
             failureThreshold: 3
             initialDelaySeconds: 5
@@ -70,7 +73,7 @@ objects:
           terminationMessagePath: /dev/termination-log
           terminationMessagePolicy: File
           volumeMounts:
-          - mountPath: /var/lib/redis/data
+          - mountPath: /data
             name: redis-data
         dnsPolicy: ClusterFirst
         restartPolicy: Always
@@ -79,15 +82,6 @@ objects:
           persistentVolumeClaim:
             claimName: redis
     triggers:
-    - imageChangeParams:
-        automatic: true
-        containerNames:
-          - redis
-        from:
-          kind: ImageStreamTag
-          name: redis:latest
-          namespace: openshift
-      type: ImageChange
     - type: ConfigChange
 # -----------------------------------------------
 - kind: Service

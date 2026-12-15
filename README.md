@@ -48,7 +48,7 @@ If you want to persistent the data in the containers, use the `--persistent` opt
 ./scripts/ibutsu-pod.sh --persistent
 ```
 
-By default the script stores persistent data in two directories, `.postgres-data` and `.redis-data`.
+By default the script stores persistent data in two directories, `.postgres-data` and `.valkey-data`.
 If you would prefer to use `podman` volumes, specify the `--use-volumes` option:
 
 ```console
@@ -86,7 +86,7 @@ want to use the containers, the following must be installed:
 
 - Python 3.15+
 - Node.js 24+ (includes Corepack, which manages Yarn)
-- redis (strongly recommend a container)
+- valkey (or any Redis-compatible server; strongly recommend a container)
 - PostgreSQL (strongly recommend a container)
 
 ## Development

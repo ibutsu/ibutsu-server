@@ -107,7 +107,7 @@ sonar-project.properties
 
 # Persistent data
 .postgres-data/
-.redis-data/
+.valkey-data/
 .jwtsecret
 .archives/
 .archives-back/

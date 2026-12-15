@@ -7,7 +7,7 @@ LOCAL_PORT_BACKEND="8080"
 LOCAL_PORT_FRONTEND="3000"
 LOCAL_PORT_FLOWER="5555"
 LOCAL_PORT_POSTGRES="5432"
-LOCAL_PORT_REDIS="6379"
+LOCAL_PORT_VALKEY="6379"
 JWT_SECRET=$(LC_CTYPE=C tr -dc 'a-zA-Z0-9' < /dev/urandom | head -c 32)
 DATA_PERSISTENT=false
 DATA_VOLUMES=false
@@ -20,7 +20,7 @@ DEBUG=false
 DEBUG_LOG_PID=""
 # Array initialization for bash arrays (needed for += operations)
 POSTGRES_EXTRA_ARGS=()
-REDIS_EXTRA_ARGS=()
+VALKEY_EXTRA_ARGS=()
 BACKEND_EXTRA_ARGS=()
 PYTHON_IMAGE=registry.access.redhat.com/ubi9/python-314:latest
 
@@ -46,8 +46,8 @@ function init_shared_env_arrays() {
 
     # Celery broker/result backend environment variables
     CELERY_ENV_ARGS=(
-        -e "CELERY_BROKER_URL=redis://$LOCAL_HOST:$LOCAL_PORT_REDIS"
-        -e "CELERY_RESULT_BACKEND=redis://$LOCAL_HOST:$LOCAL_PORT_REDIS"
+        -e "CELERY_BROKER_URL=redis://$LOCAL_HOST:$LOCAL_PORT_VALKEY"
+        -e "CELERY_RESULT_BACKEND=redis://$LOCAL_HOST:$LOCAL_PORT_VALKEY"
     )
 
     # Common arguments for dev mode (volume mount + workdir)
@@ -300,25 +300,25 @@ if [[ $DATA_PERSISTENT = true ]]; then
     if [[ $DATA_VOLUMES = true ]]; then
         podman volume exists postgres-data > /dev/null
         PG_VOLUME_EXISTS=$?
-        podman volume exists redis-data > /dev/null
+        podman volume exists valkey-data > /dev/null
         RD_VOLUME_EXISTS=$?
         if [[ $PG_VOLUME_EXISTS -eq 1 ]]; then
             podman volume create postgres-data > /dev/null
         fi
         if [[ $RD_VOLUME_EXISTS -eq 1 ]]; then
-            podman volume create redis-data > /dev/null
+            podman volume create valkey-data > /dev/null
         fi
         POSTGRES_EXTRA_ARGS+=(-v postgres-data:/var/lib/postgres/data:Z)
-        REDIS_EXTRA_ARGS+=(-v redis-data:/data:Z)
+        VALKEY_EXTRA_ARGS+=(-v valkey-data:/data:Z)
     else
         POSTGRES_EXTRA_ARGS+=(-v ./.postgres-data:/var/lib/postgres/data:Z)
-        REDIS_EXTRA_ARGS+=(-v ./.redis-data:/data:Z)
+        VALKEY_EXTRA_ARGS+=(-v "./.valkey-data:/data:Z,U")
     fi
     if [[ ! -d ".postgres-data" ]]; then
         mkdir .postgres-data
     fi
-    if [[ ! -d ".redis-data" ]]; then
-        mkdir .redis-data
+    if [[ ! -d ".valkey-data" ]]; then
+        mkdir .valkey-data
     fi
 fi
 
@@ -401,35 +401,35 @@ stop_debug_logs
 echo " postgres up."
 
 echo "================================="
-echo -n "Adding redis to the pod:    "
+echo -n "Adding valkey to the pod:   "
 podman run -dt \
     --rm \
     --replace \
     --pod "$POD_NAME" \
-    "${REDIS_EXTRA_ARGS[@]}" \
-    --name ibutsu-redis \
-    quay.io/fedora/redis-7
+    "${VALKEY_EXTRA_ARGS[@]}" \
+    --name ibutsu-valkey \
+    registry.access.redhat.com/hi/valkey:8
 
-start_debug_logs ibutsu-redis
-echo -n "Waiting for redis to respond: "
-REDIS_WAIT=0
-REDIS_TIMEOUT=60
-until podman exec ibutsu-redis redis-cli ping 2>/dev/null | grep -q PONG; do
-    ensure_container_running ibutsu-redis "Redis"
+start_debug_logs ibutsu-valkey
+echo -n "Waiting for valkey to respond: "
+VALKEY_WAIT=0
+VALKEY_TIMEOUT=60
+until podman exec ibutsu-valkey valkey-cli ping 2>/dev/null | grep -q PONG; do
+    ensure_container_running ibutsu-valkey "Valkey"
     echo -n ' .'
     sleep 1
-    REDIS_WAIT=$((REDIS_WAIT + 1))
-    if [ $REDIS_WAIT -ge $REDIS_TIMEOUT ]; then
+    VALKEY_WAIT=$((VALKEY_WAIT + 1))
+    if [ $VALKEY_WAIT -ge $VALKEY_TIMEOUT ]; then
         echo ""
-        echo "ERROR: Redis failed to start within ${REDIS_TIMEOUT}s. Container logs:"
-        echo "----- ibutsu-redis logs -----"
-        podman logs ibutsu-redis 2>/dev/null || echo "(unable to read logs)"
+        echo "ERROR: Valkey failed to start within ${VALKEY_TIMEOUT}s. Container logs:"
+        echo "----- ibutsu-valkey logs -----"
+        podman logs ibutsu-valkey 2>/dev/null || echo "(unable to read logs)"
         echo "----- end logs -----"
         exit 1
     fi
 done
 stop_debug_logs
-echo " redis up."
+echo " valkey up."
 
 echo "================================="
 echo -n "Adding backend to the pod:    "
@@ -595,7 +595,7 @@ if [[ $USE_IMAGES = true ]]; then
         --replace \
         --pod "$POD_NAME" \
         --name ibutsu-flower \
-        -e CELERY_BROKER_URL=redis://$LOCAL_HOST:$LOCAL_PORT_REDIS \
+        -e CELERY_BROKER_URL=redis://$LOCAL_HOST:$LOCAL_PORT_VALKEY \
         -e FLOWER_BASIC_AUTH="${FLOWER_BASIC_AUTH}" \
         "ibutsu-flower:${IMAGE_TAG}"
 else
@@ -605,7 +605,7 @@ else
         --replace \
         --pod "$POD_NAME" \
         --name ibutsu-flower \
-        -e CELERY_BROKER_URL=redis://$LOCAL_HOST:$LOCAL_PORT_REDIS \
+        -e CELERY_BROKER_URL=redis://$LOCAL_HOST:$LOCAL_PORT_VALKEY \
         -e FLOWER_BASIC_AUTH="${FLOWER_BASIC_AUTH}" \
         "${DEV_MOUNT_BACKEND_ARGS[@]}" \
         $PYTHON_IMAGE \

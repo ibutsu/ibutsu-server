@@ -11,7 +11,7 @@ ignore:
     - backend/uv.lock
     - vendor
     - .postgres-data
-    - .redis-data
+    - .valkey-data
     - .ruff_cache
     - .jwtsecret
     - .pytest_cache

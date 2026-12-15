@@ -355,7 +355,7 @@ Queue Depth Growing
 .. code-block:: bash
 
    # Check queue depth via Redis
-   kubectl exec -it <redis-pod> -- redis-cli -a <password> llen celery
+   kubectl exec -it <redis-pod> -- valkey-cli -a <password> llen celery
 
    # Check worker autoscale state in Flower
    # View current concurrency per worker (should approach max if queue is growing)

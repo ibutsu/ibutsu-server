@@ -10,7 +10,7 @@ To run the server locally, you will need the following:
 
 - Python 3.15+
 - Node.js 24+ (includes Corepack, which manages Yarn)
-- redis (strongly recommend a container)
+- valkey (or any Redis-compatible server; strongly recommend a container)
 - PostgreSQL (strongly recommend a container)
 
 To run the containers, you will need either one of the following installed:
@@ -95,8 +95,8 @@ code, the server will rebuild your app and run the new code.
 
 Open your browser and go to `localhost:3000 <http://localhost:3000/>`_ to see the web UI.
 
-Run PostgreSQL and Redis
-~~~~~~~~~~~~~~~~~~~~~~~~
+Run PostgreSQL and Valkey
+~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Next you'll need to set up a PostgreSQL server. It is easiest to just run the server in a
 container:
@@ -111,12 +111,12 @@ container:
     podman run --publish 5432:5432 --name postgres -e POSTGRES_USER=ibutsu -e POSTGRES_PASSWORD=ibutsu -e POSTGRES_DB=ibutsu -d postgres
 
 
-If you don't have redis installed locally, you'll want to also run a redis container.
-This is required for ``celery``.
+If you don't have Valkey (or another Redis-compatible server) installed locally, you'll want to also run a Valkey container.
+This is required for ``celery``. The application still connects with ``redis://`` URLs through the ``redis`` Python client.
 
 .. code:: shell
 
-    podman run --name redis -d -p "6379:6379" redis
+    podman run --name valkey -d -p "6379:6379" registry.access.redhat.com/hi/valkey:8
 
 
 Handle Dependencies
