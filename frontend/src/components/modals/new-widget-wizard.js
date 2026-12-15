@@ -37,8 +37,10 @@ const NewWidgetWizard = ({
   saveCallback,
   closeCallback,
   isOpen,
+  kind = 'widget',
   ouiaId = 'new-widget-wizard-modal',
 }) => {
+  const isView = kind === 'view';
   // const { primaryObject } = useContext(IbutsuContext);
   const [widgetTypes, setWidgetTypes] = useState([]);
   const [title, setTitle] = useState('');
@@ -105,7 +107,7 @@ const NewWidgetWizard = ({
       title,
       params: newParams,
       weight: parseInt(weight),
-      type: 'widget',
+      type: kind,
       widget: selectedTypeId,
       ...(dashboard && {
         dashboard_id: dashboard.id,
@@ -122,6 +124,7 @@ const NewWidgetWizard = ({
     title,
     weight,
     selectedTypeId,
+    kind,
     dashboard,
     saveCallback,
     clearState,
@@ -208,7 +211,7 @@ const NewWidgetWizard = ({
       try {
         const response = await HttpClient.get(
           [Settings.serverUrl, 'widget', 'types'],
-          { type: 'widget' },
+          { type: kind },
         );
         const data = await HttpClient.handleResponse(response);
         setWidgetTypes(data.types);
@@ -217,7 +220,7 @@ const NewWidgetWizard = ({
       }
     };
     fetchWidgetTypes();
-  }, []);
+  }, [kind]);
 
   // Validation state for form field rendering
   // Translates the validation result to PatternFly's validation state
@@ -237,7 +240,7 @@ const NewWidgetWizard = ({
         component: (
           <Form>
             <Title headingLevel="h1" size="xl">
-              Select a widget type
+              Select a {kind} type
             </Title>
             {widgetTypes.map((widgetType) => (
               <div key={widgetType.id}>
@@ -263,7 +266,7 @@ const NewWidgetWizard = ({
         component: (
           <Form isHorizontal>
             <Title headingLevel="h1" size="xl">
-              Set widget information
+              Set {kind} information
             </Title>
             <FormGroup label="Title" fieldId="widget-title" isRequired>
               <TextInput
@@ -280,7 +283,7 @@ const NewWidgetWizard = ({
                 <FormHelperText>
                   <HelperText>
                     <HelperTextItem variant="error">
-                      Please enter a title for this widget
+                      Please enter a title for this {kind}
                     </HelperTextItem>
                   </HelperText>
                 </FormHelperText>
@@ -298,7 +301,9 @@ const NewWidgetWizard = ({
               <FormHelperText>
                 <HelperText>
                   <HelperTextItem variant="default">
-                    How widgets are ordered on the dashboard
+                    {isView
+                      ? 'How views are ordered in the sidebar'
+                      : 'How widgets are ordered on the dashboard'}
                   </HelperTextItem>
                 </HelperText>
               </FormHelperText>
@@ -314,7 +319,7 @@ const NewWidgetWizard = ({
         component: (
           <Form isHorizontal>
             <Title headingLevel="h1" size="xl">
-              Set widget parameters
+              Set {kind} parameters
             </Title>
             <WidgetParameterFields
               widgetType={selectedType}
@@ -432,13 +437,15 @@ const NewWidgetWizard = ({
       runs,
       CustomFilterProvider,
       resetCounter,
+      kind,
+      isView,
     ],
   );
 
   return (
     <Modal
       isOpen={isOpen}
-      aria-label="Add widget modal"
+      aria-label={`Add ${kind} modal`}
       variant={ModalVariant.large}
       ouiaId={ouiaId}
     >
@@ -446,8 +453,12 @@ const NewWidgetWizard = ({
         header={
           <WizardHeader
             onClose={onClose}
-            title="Add Widget"
-            description="Add a widget to the current dashboard"
+            title={isView ? 'Add View' : 'Add Widget'}
+            description={
+              isView
+                ? 'Add a view to the current project'
+                : 'Add a widget to the current dashboard'
+            }
           />
         }
         onStepChange={onNext}

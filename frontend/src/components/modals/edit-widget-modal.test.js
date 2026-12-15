@@ -37,6 +37,8 @@ vi.mock('../hooks/use-widget-filters', () => ({
 vi.mock('../widget-parameter-fields', () => {
   const PropTypes = require('prop-types');
 
+  const ParamInput = ({ as: Tag, ...props }) => <Tag {...props} />;
+
   const MockWidgetParameterFields = ({ widgetType, params, onChange }) => {
     return (
       <div data-ouia-component-id="widget-parameter-fields">
@@ -47,7 +49,8 @@ vi.mock('../widget-parameter-fields', () => {
           .map((param) => (
             <div key={param.name}>
               <label htmlFor={param.name}>{param.name}</label>
-              <input
+              <ParamInput
+                as={param.type === 'list' ? 'textarea' : 'input'}
                 id={param.name}
                 name={param.name}
                 value={params[param.name] || ''}
@@ -232,15 +235,66 @@ describe('EditWidgetModal', () => {
       expect(weightInput.value).toBe('10');
     });
 
-    it('should load widget type from API', async () => {
-      renderModal();
+    it.each([
+      ['widget', 'Edit widget'],
+      ['view', 'Edit view'],
+    ])('should load %s types from API', async (kind, heading) => {
+      renderModal({ kind });
 
       await waitFor(() => {
         expect(HttpClient.get).toHaveBeenCalledWith(
           ['http://localhost:8080/api', 'widget', 'types'],
-          { type: 'widget' },
+          { type: kind },
         );
       });
+      expect(screen.getByText(heading)).toBeInTheDocument();
+    });
+
+    it('should join list params for editing and split them on save', async () => {
+      HttpClient.get.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          types: [
+            {
+              id: 'test-runs-dashboard-view',
+              title: 'Test Runs Dashboard',
+              params: [{ name: 'fields', type: 'list' }],
+              type: 'view',
+            },
+          ],
+        }),
+      });
+      renderModal({
+        kind: 'view',
+        data: {
+          widget: 'test-runs-dashboard-view',
+          title: 'Triage',
+          weight: 0,
+          params: { fields: ['component', 'env'] },
+        },
+      });
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('fields')).toHaveValue('component\nenv');
+      });
+
+      await act(async () => {
+        fireEvent.change(screen.getByLabelText('fields'), {
+          target: { value: 'component\n env \n\nmetadata.commit' },
+        });
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('edit-widget-save-button'));
+      });
+
+      expect(mockOnSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'view',
+          params: expect.objectContaining({
+            fields: ['component', 'env', 'metadata.commit'],
+          }),
+        }),
+      );
     });
 
     it('should initialize params from data prop', async () => {
@@ -408,36 +462,39 @@ describe('EditWidgetModal', () => {
   });
 
   describe('Form submission', () => {
-    it('should call onSave with updated widget data', async () => {
-      renderModal();
+    it.each(['widget', 'view'])(
+      'should call onSave with updated data and type %s',
+      async (kind) => {
+        renderModal({ kind });
 
-      await waitFor(() => {
-        expect(screen.getByTestId('widget-title-input')).toBeInTheDocument();
-      });
-
-      const titleInput = screen.getByTestId('widget-title-input');
-      await act(async () => {
-        fireEvent.change(titleInput, {
-          target: { value: 'Updated Widget' },
+        await waitFor(() => {
+          expect(screen.getByTestId('widget-title-input')).toBeInTheDocument();
         });
-      });
 
-      const saveButton = screen.getByTestId('edit-widget-save-button');
-      await act(async () => {
-        fireEvent.click(saveButton);
-      });
+        const titleInput = screen.getByTestId('widget-title-input');
+        await act(async () => {
+          fireEvent.change(titleInput, {
+            target: { value: 'Updated Widget' },
+          });
+        });
 
-      await waitFor(() => {
-        expect(mockOnSave).toHaveBeenCalledWith(
-          expect.objectContaining({
-            title: 'Updated Widget',
-            weight: 10,
-            type: 'widget',
-            widget: 'jenkins-heatmap',
-          }),
-        );
-      });
-    });
+        const saveButton = screen.getByTestId('edit-widget-save-button');
+        await act(async () => {
+          fireEvent.click(saveButton);
+        });
+
+        await waitFor(() => {
+          expect(mockOnSave).toHaveBeenCalledWith(
+            expect.objectContaining({
+              title: 'Updated Widget',
+              weight: 10,
+              type: kind,
+              widget: 'jenkins-heatmap',
+            }),
+          );
+        });
+      },
+    );
 
     it('should include updated parameters in save', async () => {
       renderModal();

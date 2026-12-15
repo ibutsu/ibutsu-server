@@ -213,6 +213,54 @@ describe('FilterTable', () => {
       expect(screen.getByTestId('filter-table-table')).toBeInTheDocument();
     });
 
+    it('should use expandedRowIds for controlled expansion', () => {
+      const onCollapse = vi.fn();
+      const rows = [
+        {
+          id: 'row-1',
+          cells: ['Test 1', 'passed'],
+          expandedContent: <div>Content 1</div>,
+        },
+        {
+          id: 'row-2',
+          cells: ['Test 2', 'failed'],
+          expandedContent: <div>Content 2</div>,
+        },
+      ];
+      const { rerender } = renderComponent({
+        expandable: true,
+        rows,
+        expandedRowIds: ['row-2'],
+        onCollapse,
+      });
+
+      const toggles = screen.getAllByRole('button', { name: /details/i });
+      expect(toggles[0]).toHaveAttribute('aria-expanded', 'false');
+      expect(toggles[1]).toHaveAttribute('aria-expanded', 'true');
+
+      fireEvent.click(toggles[0]);
+      expect(onCollapse).toHaveBeenCalledWith(expect.anything(), 0, true);
+      // Controlled: the click alone does not expand the row
+      expect(toggles[0]).toHaveAttribute('aria-expanded', 'false');
+
+      fireEvent.click(toggles[1]);
+      expect(onCollapse).toHaveBeenCalledWith(expect.anything(), 1, false);
+      expect(toggles[1]).toHaveAttribute('aria-expanded', 'true');
+
+      rerender(
+        <FilterTable
+          {...defaultProps}
+          expandable
+          rows={rows}
+          expandedRowIds={['row-1']}
+          onCollapse={onCollapse}
+        />,
+      );
+      const updated = screen.getAllByRole('button', { name: /details/i });
+      expect(updated[0]).toHaveAttribute('aria-expanded', 'true');
+      expect(updated[1]).toHaveAttribute('aria-expanded', 'false');
+    });
+
     it('should not render expand buttons when expandable is false', () => {
       renderComponent({ expandable: false });
 

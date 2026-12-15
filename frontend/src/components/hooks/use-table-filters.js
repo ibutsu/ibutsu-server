@@ -13,6 +13,7 @@ import {
   TextInputGroupUtilities,
 } from '@patternfly/react-core';
 import {
+  filtersToSearchParams,
   getOperationsFromField,
   parseFilterValueToSearch,
   parseSearchToFilter,
@@ -136,7 +137,7 @@ const useTableFilters = ({
           newFilters[existingFilterIndex] = newFilter;
 
           // Update search params too
-          if (hideFilters && !hideFilters.includes(field)) {
+          if (!hideFilters?.includes(field)) {
             newSearchParams.set(field, parseFilterValueToSearch(newFilter));
           }
         }
@@ -166,6 +167,32 @@ const useTableFilters = ({
       navigate,
       initialFilters,
     ],
+  );
+
+  // Replace all non-project filters in one update (and one navigation).
+  // Consecutive updateFilters calls within one handler overwrite each other
+  // because activeFiltersRef only updates after render.
+  const replaceFilters = useCallback(
+    (filters = [], { hash } = {}) => {
+      const nonProjectFilters = filters.filter((f) => f.field !== 'project_id');
+      const projectFilter = activeFiltersRef.current.find(
+        (f) => f.field === 'project_id',
+      );
+      setActiveFilters(
+        projectFilter
+          ? [...nonProjectFilters, projectFilter]
+          : nonProjectFilters,
+      );
+
+      if (initialFilters.length === 0) {
+        navigate({
+          pathname: locationRef.current.pathname,
+          search: filtersToSearchParams(nonProjectFilters).toString(),
+          hash: hash ?? locationRef.current.hash,
+        });
+      }
+    },
+    [navigate, initialFilters],
   );
 
   const operationMode = useMemo(() => {
@@ -424,6 +451,7 @@ const useTableFilters = ({
     clearFilters,
     resetFilters,
     updateFilters,
+    replaceFilters,
     onBoolClear,
     onBoolSelect,
     onFieldSelect,

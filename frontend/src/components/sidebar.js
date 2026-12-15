@@ -13,7 +13,7 @@ import { Settings } from '../pages/settings';
 
 const IbutsuSidebar = () => {
   const context = use(IbutsuContext);
-  const { primaryType, primaryObject } = context;
+  const { primaryType, primaryObject, viewsVersion } = context;
   const { project_id } = useParams();
 
   const [views, setViews] = useState();
@@ -50,7 +50,7 @@ const IbutsuSidebar = () => {
         clearTimeout(debouncer);
       };
     }
-  }, [primaryObject]);
+  }, [primaryObject, viewsVersion]);
 
   if (!project_id || primaryType !== 'project' || !primaryObject) {
     return;
@@ -101,6 +101,14 @@ const IbutsuSidebar = () => {
                     </li>
                   ),
               )}
+            <li className="pf-v6-c-nav__item">
+              <Link
+                to={`${projectBasePath}/views`}
+                className="pf-v6-c-nav__link"
+              >
+                Manage Views
+              </Link>
+            </li>
           </NavList>
         </Nav>
       </PageSidebarBody>

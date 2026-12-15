@@ -10,6 +10,7 @@ import JenkinsJobView from '../views/jenkins-job';
 import JenkinsJobAnalysisView from '../views/jenkins-job-analysis';
 import AccessibilityAnalysisView from '../views/accessibility-analysis';
 import CompareRunsView from '../views/compare-runs';
+import TestRunsDashboardView from '../views/test-runs-dashboard';
 import FilterProvider from '../components/contexts/filter-context';
 import { RUN_FIELDS, RESULT_FIELDS } from '../constants';
 
@@ -19,6 +20,7 @@ const VIEW_MAP = {
   'compare-runs-view': CompareRunsView,
   'jenkins-job-view': JenkinsJobView,
   'jenkins-analysis-view': JenkinsJobAnalysisView,
+  'test-runs-dashboard-view': TestRunsDashboardView,
 };
 
 const FIELD_OPTIONS_MAP = {
@@ -27,6 +29,7 @@ const FIELD_OPTIONS_MAP = {
   'compare-runs-view': RUN_FIELDS,
   'jenkins-job-view': RUN_FIELDS,
   'jenkins-analysis-view': RESULT_FIELDS,
+  'test-runs-dashboard-view': RUN_FIELDS,
 };
 
 const View = () => {

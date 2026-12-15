@@ -16,6 +16,7 @@ const Run = lazy(() => import('../pages/run'));
 const ResultList = lazy(() => import('../pages/result-list'));
 const Result = lazy(() => import('../pages/result'));
 const View = lazy(() => import('../pages/View'));
+const ViewManagement = lazy(() => import('../pages/view-management'));
 
 // Builds an absolute path so the redirect target is unambiguous regardless
 // of the unmatched sub-path that triggered it.
@@ -98,6 +99,14 @@ const App = () => {
           element={
             <Suspense fallback={<ContentSpinner />}>
               <View />
+            </Suspense>
+          }
+        />
+        <Route
+          path="views"
+          element={
+            <Suspense fallback={<ContentSpinner />}>
+              <ViewManagement />
             </Suspense>
           }
         />

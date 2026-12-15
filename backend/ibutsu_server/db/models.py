@@ -5,6 +5,7 @@ from uuid import uuid4
 # SQLAlchemy 2.0+ imports
 from sqlalchemy import (
     Text as sa_text,  # noqa: N813
+    UniqueConstraint,
     cast as sa_cast,
     delete as sqlalchemy_delete,
     func,
@@ -332,6 +333,32 @@ class WidgetConfig(Model, ModelMixin):
     widget = Column(Text, index=True)
 
     project = relationship("Project", back_populates="widget_configs")
+    run_bookmarks = relationship("RunBookmark", cascade="all, delete-orphan", backref="view")
+
+
+class RunBookmark(Model, ModelMixin):
+    """A named, project-shared set of run filters for a test-runs-dashboard-view.
+
+    Bookmarks belong to one ``test-runs-dashboard-view`` WidgetConfig within one project.
+    A global view (``project_id`` NULL) gets separate bookmarks per project.
+    """
+
+    __tablename__ = "run_bookmarks"
+    __table_args__ = (
+        UniqueConstraint(
+            "view_id", "project_id", "name", name="uq_run_bookmarks_view_project_name"
+        ),
+    )
+    name = Column(Text, nullable=False)
+    filters = Column(PortableJSON())
+    show_on_home = Column(Boolean, default=True, nullable=False)
+    project_id = Column(PortableUUID(), ForeignKey("projects.id"), nullable=False, index=True)
+    view_id = Column(
+        PortableUUID(),
+        ForeignKey("widget_configs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
 
 
 class User(Model, ModelMixin):

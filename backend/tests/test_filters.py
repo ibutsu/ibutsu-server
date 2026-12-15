@@ -774,3 +774,25 @@ class TestHasProjectFilter:
         assert has_project_filter(["my_project_id=abc"]) is False
         assert has_project_filter(["data.myproject=abc"]) is False
         assert has_project_filter(["project=abc"]) is False
+
+
+def test_regex_filter_renders_postgres_tilde():
+    """The portable regex operator still compiles to ``~`` on PostgreSQL (trigram-indexable)."""
+    clause = convert_filter("component~^ui", Run)
+    compiled = str(clause.compile(dialect=postgresql.dialect()))
+    assert " ~ " in compiled
+
+
+@pytest.mark.integration
+def test_regex_filter_executes_on_sqlite(flask_app, make_project, make_run):
+    """The regex operator runs for real on SQLite via REGEXP."""
+    client, _ = flask_app
+    project = make_project()
+    ui_run = make_run(project_id=project.id, component="ui-a")
+    make_run(project_id=project.id, component="api")
+    with client.application.app_context():
+        query = apply_filters(
+            db.select(Run).where(Run.project_id == project.id), ["component~^ui"], Run
+        )
+        runs = db.session.scalars(query).all()
+    assert [str(run.id) for run in runs] == [str(ui_run.id)]
