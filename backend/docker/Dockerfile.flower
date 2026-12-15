@@ -5,7 +5,7 @@
 # Ships bash, dnf and pip. Nothing from this stage ends up in the runtime image
 # except /app (application + virtualenv).
 # ---------------------------------------------------------------------------
-FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:0202fa6d0c7061c7f5ad04542296b87df9efbac0b04bba47c80ded5e437497a7 AS builder
+FROM registry.access.redhat.com/hi/python:3.15-builder@sha256:e522d287706e7af26ce3223afeda65956f86f9aa4a88c8bbb10fca4cbbf40333 AS builder
 
 # renovate: datasource=pypi depName=uv
 ARG UV_VERSION=0.13.15
@@ -13,7 +13,7 @@ ARG UV_VERSION=0.13.15
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
-    UV_PYTHON=/usr/bin/python3.14 \
+    UV_PYTHON=/usr/bin/python3.15 \
     PATH="/app/.venv/bin:$PATH"
 
 # Builder stage is discarded; the runtime stage runs as 65532.
@@ -42,10 +42,10 @@ RUN CELERY_BROKER_URL=redis://build-check:6379 \
 
 # ---------------------------------------------------------------------------
 # Runtime: Hummingbird Python runtime variant (distroless: no shell, pip or
-# package manager). The virtualenv built above points at /usr/bin/python3.14,
+# package manager). The virtualenv built above points at /usr/bin/python3.15,
 # which is the same interpreter shipped here.
 # ---------------------------------------------------------------------------
-FROM registry.access.redhat.com/hi/python:3.14-runtime@sha256:03c9776e0fc586e7f44cf109c950f59cfc9fba602f0462704b7f5399ef4dfc9f
+FROM registry.access.redhat.com/hi/python:3.15-runtime@sha256:1818346fcc21e76817a1f34dbcfef0bee2ec6182ff2e15192311bc694ae3e7fc
 
 ENV PATH="/app/.venv/bin:$PATH"
 
