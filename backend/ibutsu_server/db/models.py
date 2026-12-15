@@ -249,6 +249,9 @@ class Result(Model, ModelMixin):
     - ix_results_result_satver_project_id_run_id_snapver: Composite with JSON fields
     - ix_results_requirements: GIN index on data->'requirements'
     - ix_results_tags: GIN index on data->'tags'
+    - ix_results_project_id_start_time: Composite (project_id, start_time DESC);
+      replaces the dropped single-column ix_results_project_id, so Result.project_id
+      has no index=True (otherwise autogenerate would recreate it)
     Cross-dialect:
     - ix_results_run_id_project_id: Composite index on (run_id, project_id)
     - ix_results_run_id_test_id: Composite index on (run_id, test_id)
@@ -262,7 +265,7 @@ class Result(Model, ModelMixin):
     duration = Column(Float, index=True)
     env = Column(Text, index=True)
     params = Column(mutable_json_type(dbtype=PortableJSON()))
-    project_id = Column(PortableUUID(), ForeignKey("projects.id"), index=True)
+    project_id = Column(PortableUUID(), ForeignKey("projects.id"))
     result = Column(Text, index=True)
     run_id = Column(PortableUUID(), ForeignKey("runs.id"), index=True)
     source = Column(Text, index=True)
