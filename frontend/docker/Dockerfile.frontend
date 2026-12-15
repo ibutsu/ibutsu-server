@@ -1,20 +1,27 @@
 # hadolint global ignore=DL3041,DL4006,SC2046,DL3033
-# Build the image first using the official UBI Node.js 24 builder image
-# See: https://catalog.redhat.com/en/software/containers/ubi9/nodejs-24/67f6255dbaa28af763e21805
-FROM registry.access.redhat.com/ubi9/nodejs-24:9.9-1796074258 AS builder
 
-# The nodejs-24 image sets workdir to /opt/app-root/src by default
-# but we'll explicitly set it for clarity
-WORKDIR /opt/app-root/src
+# ---------------------------------------------------------------------------
+# Builder: Red Hat Hardened Image (Project Hummingbird) Node.js builder variant.
+# Ships bash, dnf and npm. Only the compiled static assets and the 'serve'
+# package are carried into the runtime image.
+# See: https://images.redhat.com/ (hi/nodejs)
+# ---------------------------------------------------------------------------
+FROM registry.access.redhat.com/hi/nodejs:24-builder@sha256:e3cd1f493389e2c79fb866e88ac281a1e3332a6d122f25ac3e85945cdebab8f5 AS builder
+
+# The builder runs as UID 65532 by default; global npm installs and corepack
+# need root. This stage is discarded, only copied artifacts reach the runtime.
+# hadolint ignore=DL3002
+USER 0
+
+WORKDIR /app
 
 # Optional overrides for corporate-proxy environments.
 ARG NPM_REGISTRY=""
 ARG EXTRA_CA_CERTS=""
 ENV NODE_EXTRA_CA_CERTS=${EXTRA_CA_CERTS}
 
-# corepack is not bundled in ubi9/nodejs-24; install it via npm first.
+# corepack is not bundled in the Hummingbird Node.js image; install it via npm first.
 # Pinned to avoid unexpected behaviour from new corepack releases.
-# NOTE: corepack 0.35.0 requires Node.js ^24.15.0 (satisfied by this image).
 # renovate: datasource=npm depName=corepack
 ARG COREPACK_VERSION="0.36.0"
 RUN if [ -n "${NPM_REGISTRY}" ]; then npm config set registry "${NPM_REGISTRY}"; fi && \
@@ -32,7 +39,7 @@ ENV CYPRESS_INSTALL_BINARY=0
 
 # Copy package metadata and lockfile first for better layer caching.
 # Changes to source code won't invalidate the dependency install layer.
-COPY --chown=1001:0 .yarnrc.yml package.json yarn.lock ./
+COPY .yarnrc.yml package.json yarn.lock ./
 
 # Yarn Berry network tuning — applied unconditionally to prevent silent
 # hangs and reduce the chance of CI timeouts regardless of whether traffic
@@ -82,39 +89,42 @@ RUN if [ -n "${NPM_REGISTRY}" ]; then \
     NODE_DEBUG="${FETCH_DEBUG}" yarn install --immutable
 
 # Copy the rest of the source code (bin/ needed for build script)
-COPY --chown=1001:0 . .
+COPY . .
 
 ENV NODE_ENV=production
 RUN yarn build
 
-# Second stage: minimal runtime image containing only the compiled static
-# assets and the 'serve' binary. No node_modules are carried over from the
-# builder — the runtime does not need the full dependency tree.
-#
-# See: https://catalog.redhat.com/en/software/containers/ubi9/nodejs-24-minimal/67f62622a7637197c48f87ab
-FROM registry.access.redhat.com/ubi9/nodejs-24-minimal:9.9-1795226960
-
-WORKDIR /opt/app-root/src
-
-# Copy only the compiled static files from the builder stage.
-COPY --from=builder --chown=1001:0 /opt/app-root/src/build /opt/app-root/src/build
-
-# Install the static-file server. 'serve' is the only runtime dependency;
-# pulling it here keeps the image free of the full build-time node_modules.
-# Pinned for reproducible builds. Yarn Berry does not support global installs,
-# so npm is used in this minimal runtime stage.
+# Install the static-file server into an isolated prefix. 'serve' is the only
+# runtime dependency; installing it here keeps npm out of the runtime stage and
+# the full build-time node_modules out of the final image. Pinned for
+# reproducible builds (Yarn Berry does not support global installs, so npm).
 ARG SERVE_VERSION="14.2.6"
-RUN npm install -g "serve@${SERVE_VERSION}"
+RUN npm install -g --prefix /opt/serve "serve@${SERVE_VERSION}"
+
+# Group 0 ownership + g=u keeps the build directory writable under OpenShift's
+# arbitrary UIDs (the entrypoint writes build/settings.js at startup).
+RUN chgrp -R 0 /app/build && \
+    chmod -R g=u /app/build
+
+# ---------------------------------------------------------------------------
+# Runtime: Hummingbird Node.js image. No yarn, npm cache or build-time
+# node_modules; just node, the compiled assets and 'serve'.
+# ---------------------------------------------------------------------------
+FROM registry.access.redhat.com/hi/nodejs:24@sha256:1b25b3e16db5e2affd0d4a4cc62a07cf5a9d05e0decbad7510bce9140b437b20
+
+WORKDIR /app
+
+ENV PATH="/opt/serve/bin:$PATH"
+
+COPY --from=builder /opt/serve /opt/serve
+COPY --from=builder --chown=65532:0 /app/build /app/build
 
 COPY licenses/ /licenses/
 
 # Copy the entrypoint script for runtime configuration
-# Use --chmod to set executable permissions directly (avoids permission issues in minimal image)
-COPY --chmod=755 ./docker/entrypoint.sh /opt/app-root/bin/entrypoint.sh
+COPY --chmod=755 ./docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
-# Ensure the build directory is group-writable for OpenShift arbitrary UID support
-RUN chgrp -R 0 /opt/app-root/src && \
-    chmod -R g+rwX /opt/app-root/src
+USER 65532
 
 # Set NODE_ENV to production (aligns with OpenShift template ocp-templates/mpp/frontend.yaml)
 ENV NODE_ENV=production
@@ -123,7 +133,7 @@ ENV NODE_ENV=production
 EXPOSE 8080
 
 # Use entrypoint to generate settings.js at runtime (for REACT_APP_SERVER_URL)
-ENTRYPOINT ["/opt/app-root/bin/entrypoint.sh"]
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
 # Serve the static build directory on port 8080.
 # -s enables SPA routing (equivalent to nginx try_files $uri /index.html).

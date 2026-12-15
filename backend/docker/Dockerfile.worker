@@ -1,5 +1,11 @@
-# hadolint global ignore=DL3002,DL3041,DL3059
-FROM registry.access.redhat.com/ubi9/python-314:9.9-1795523033 AS builder
+# hadolint global ignore=DL3041,DL3059
+
+# ---------------------------------------------------------------------------
+# Builder: Red Hat Hardened Image (Project Hummingbird) Python builder variant.
+# Ships bash, dnf and pip. Nothing from this stage ends up in the runtime image
+# except /app (application + virtualenv) and libmagic.
+# ---------------------------------------------------------------------------
+FROM registry.access.redhat.com/hi/python:3.14-builder@sha256:403f5e51d59ccfb974375d7b2294caf39644d654ab57341cae63a159fe3c43f0 AS builder
 
 # renovate: datasource=pypi depName=uv
 ARG UV_VERSION=0.13.15
@@ -10,11 +16,19 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON=/usr/bin/python3.14 \
     PATH="/app/.venv/bin:$PATH"
 
+# Builder stage is discarded; the runtime stage runs as 65532.
+# hadolint ignore=DL3002
 USER 0
 
 WORKDIR /app
 
-RUN python3.14 -m pip install --no-cache-dir "uv==${UV_VERSION}"
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# file-libs provides libmagic (required by python-magic); it is copied into the
+# runtime image because the runtime has no package manager.
+RUN pip install --no-cache-dir "uv==${UV_VERSION}" && \
+    dnf install -y --setopt=install_weak_deps=False file-libs && \
+    dnf clean all
 
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-default-groups --group server --group worker --no-install-project
@@ -25,23 +39,24 @@ RUN uv build && \
     chgrp -R 0 /app && \
     chmod -R g=u /app
 
-FROM registry.access.redhat.com/ubi9/python-314-minimal:9.9-1795233991
+# ---------------------------------------------------------------------------
+# Runtime: Hummingbird Python runtime variant (distroless: no shell, pip or
+# package manager). The virtualenv built above points at /usr/bin/python3.14,
+# which is the same interpreter shipped here.
+# ---------------------------------------------------------------------------
+FROM registry.access.redhat.com/hi/python:3.14-runtime@sha256:ec1230c772a07fcd3bf4ec2303b34eefe62e125bab085ff195e04c5da5252e5b
 
 ENV PATH="/app/.venv/bin:$PATH"
 
-USER 0
-
 WORKDIR /app
 
-RUN microdnf install --nodocs -y file-libs && \
-    microdnf clean all && \
-    chgrp 0 /app && \
-    chmod g=u /app
-
-COPY --from=builder --chown=1001:0 /app /app
+COPY --from=builder /usr/lib64/libmagic.so.1.0.0 /usr/lib64/libmagic.so.1
+COPY --from=builder /usr/share/misc/magic.mgc /usr/share/misc/magic.mgc
+# Group 0 ownership keeps the image usable under OpenShift's arbitrary UIDs.
+COPY --from=builder --chown=65532:0 /app /app
 COPY licenses/ /licenses/
 
-USER 1001
+USER 65532
 
 # Run application - Use worker_app (full Flask integration with database)
 # worker_app is exposed via __getattr__ in ibutsu_server/__init__.py

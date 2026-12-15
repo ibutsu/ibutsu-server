@@ -400,6 +400,24 @@ Images are built and pushed to Quay.io:
 * ``quay.io/ibutsu/backend:main`` - Latest from main branch
 * ``quay.io/ibutsu/backend:v2.5.8`` - Versioned releases
 
+Base Images
+~~~~~~~~~~~
+
+All images are multi-stage builds on Red Hat Hardened Images
+(`Project Hummingbird <https://hummingbird-project.io/>`_), pinned by digest:
+
+* **Backend, worker, scheduler, flower:** ``hi/python:3.14-builder`` builds the
+  virtualenv; ``hi/python:3.14-runtime`` runs it. The runtime is distroless
+  (no shell, pip, or package manager), so the backend entrypoint is
+  ``backend/docker/entrypoint.py`` and the build-time checks run in the builder.
+  ``libmagic`` (needed by ``python-magic``) is copied from the builder.
+* **Frontend:** ``hi/nodejs:24-builder`` compiles the UI and installs ``serve``;
+  ``hi/nodejs:24`` serves ``/app/build``.
+
+Containers run as UID 65532 (group 0, for OpenShift arbitrary UIDs). Anything that
+needs a shell, such as a health check, must use exec form, for example
+``python -c`` instead of ``curl``.
+
 Image Stream Tags
 ~~~~~~~~~~~~~~~~~
 

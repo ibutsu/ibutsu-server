@@ -8,7 +8,7 @@ set -euo pipefail
 echo "Generating settings.js with runtime configuration..."
 
 # Ensure build directory exists
-mkdir -p /opt/app-root/src/build
+mkdir -p /app/build
 
 # Use node to safely JSON-serialize environment variables
 # This prevents injection attacks from special characters in env values
@@ -18,10 +18,10 @@ const settings = {
   environment: process.env.NODE_ENV || 'development'
 };
 console.log('window.settings = ' + JSON.stringify(settings) + ';');
-" > /opt/app-root/src/build/settings.js
+" > /app/build/settings.js
 
 echo "Settings configured:"
-cat /opt/app-root/src/build/settings.js
+cat /app/build/settings.js
 
 # Start the application
 exec "$@"

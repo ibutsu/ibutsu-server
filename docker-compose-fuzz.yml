@@ -31,11 +31,15 @@ services:
       context: ./backend
       dockerfile: docker/Dockerfile.backend
     image: ibutsu/backend
-    command: /bin/bash -c 'python -m ibutsu_server --host 0.0.0.0'
+    command: [python, -m, ibutsu_server, --host, 0.0.0.0]
     ports:
       - "8080:8080"
     healthcheck:
-      test: curl --output /dev/null --silent --head --fail http://backend:8080/api/health
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=5)"
       interval: 30s
       timeout: 10s
       retries: 5
@@ -60,7 +64,6 @@ services:
       context: ./backend
       dockerfile: docker/Dockerfile.worker
     image: ibutsu/worker
-    command: /bin/bash -c 'celery --app ibutsu_server.celery_app:worker_app --no-color worker --events'
     depends_on:
       backend:
         condition: service_healthy
