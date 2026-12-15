@@ -8,7 +8,7 @@ Requirements
 
 To run the server locally, you will need the following:
 
-- Python 3.14+
+- Python 3.15+
 - Node.js 24+ (includes Corepack, which manages Yarn)
 - redis (strongly recommend a container)
 - PostgreSQL (strongly recommend a container)

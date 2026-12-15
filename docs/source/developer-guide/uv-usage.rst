@@ -6,7 +6,7 @@ This document explains how to use `uv` for development, dependency management, b
 Prerequisites
 -------------
 
-* Python 3.14+ installed (or let `uv` download and manage Python versions automatically)
+* Python 3.15+ installed (or let `uv` download and manage Python versions automatically)
 * `uv` installed (`curl -LsSf https://astral.sh/uv/install.sh | sh` or via system package manager)
 
 Managing Environments and Dependencies

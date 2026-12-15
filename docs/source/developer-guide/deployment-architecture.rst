@@ -406,8 +406,8 @@ Base Images
 All images are multi-stage builds on Red Hat Hardened Images
 (`Project Hummingbird <https://hummingbird-project.io/>`_), pinned by digest:
 
-* **Backend, worker, scheduler, flower:** ``hi/python:3.14-builder`` builds the
-  virtualenv; ``hi/python:3.14-runtime`` runs it. The runtime is distroless
+* **Backend, worker, scheduler, flower:** ``hi/python:3.15-builder`` builds the
+  virtualenv; ``hi/python:3.15-runtime`` runs it. The runtime is distroless
   (no shell, pip, or package manager), so the backend entrypoint is
   ``backend/docker/entrypoint.py`` and the build-time checks run in the builder.
   ``libmagic`` (needed by ``python-magic``) is copied from the builder.
