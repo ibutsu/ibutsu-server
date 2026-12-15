@@ -9,15 +9,21 @@ from alembic.operations import Operations
 
 INDEX_NAMES = ("ix_results_test_id_start_time",)
 
+# Offline SQL cannot inspect pg_index, so each build is preceded by an unconditional
+# drop of its own index; otherwise an invalid leftover would be kept by IF NOT EXISTS
+# and the predecessor index dropped with no usable replacement. Statements end in ";"
+# because ix_results_test_id is a prefix of ix_results_test_id_start_time.
 UPGRADE_SQL = (
+    "DROP INDEX CONCURRENTLY IF EXISTS ix_results_test_id_start_time;",
     "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_results_test_id_start_time "
-    "ON results (test_id, start_time DESC)",
-    "DROP INDEX CONCURRENTLY IF EXISTS ix_results_test_id",
+    "ON results (test_id, start_time DESC);",
+    "DROP INDEX CONCURRENTLY IF EXISTS ix_results_test_id;",
 )
 
 DOWNGRADE_SQL = (
-    "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_results_test_id ON results (test_id)",
-    "DROP INDEX CONCURRENTLY IF EXISTS ix_results_test_id_start_time",
+    "DROP INDEX CONCURRENTLY IF EXISTS ix_results_test_id;",
+    "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_results_test_id ON results (test_id);",
+    "DROP INDEX CONCURRENTLY IF EXISTS ix_results_test_id_start_time;",
 )
 
 
@@ -112,6 +118,10 @@ def test_postgresql_offline_upgrade_and_downgrade(migration_module, monkeypatch,
     upgrade_sql = buf.getvalue()
     _assert_ordered_in_autocommit_block(upgrade_sql, UPGRADE_SQL)
     assert upgrade_sql.count("CREATE INDEX") == 1
+    # The invalid-index drop for the new index runs before its build, never after.
+    assert (
+        upgrade_sql.count("DROP INDEX CONCURRENTLY IF EXISTS ix_results_test_id_start_time;") == 1
+    )
 
     buf.seek(0)
     buf.truncate(0)
