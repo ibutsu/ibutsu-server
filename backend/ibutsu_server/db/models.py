@@ -291,7 +291,9 @@ class Run(Model, ModelMixin):
     - ix_runs_summary: GIN index on summary JSONB field
     - ix_runs_tags: GIN index on data->'tags'
     - ix_runs_pass_percent: Expression index on ((summary->>'pass_percent')::int)
-    - ix_runs_project_id_start_time: Composite (project_id, start_time DESC)
+    - ix_runs_project_id_start_time: Composite (project_id, start_time DESC);
+      replaces the dropped single-column ix_runs_project_id, so Run.project_id
+      has no index=True (otherwise autogenerate would recreate it)
     - ix_runs_source_trgm: GIN trigram index on source (pg_trgm, gin_trgm_ops)
     - ix_runs_component_trgm: GIN trigram index on component (pg_trgm, gin_trgm_ops)
     """
@@ -304,7 +306,7 @@ class Run(Model, ModelMixin):
     data = Column(mutable_json_type(dbtype=PortableJSON(), nested=True))
     duration = Column(Float, index=True)
     env = Column(Text, index=True)
-    project_id = Column(PortableUUID(), ForeignKey("projects.id"), index=True)
+    project_id = Column(PortableUUID(), ForeignKey("projects.id"))
     results = relationship("Result")
     source = Column(Text, index=True)
     start_time = Column(DateTime, default=func.now(), nullable=False, index=True)
