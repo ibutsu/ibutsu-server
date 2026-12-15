@@ -9,8 +9,11 @@ from alembic.operations import Operations
 
 INDEX_NAMES = ("ix_runs_component_trgm",)
 
+# Offline there is no catalog to check for an invalid index left by an interrupted
+# build, so the upgrade first drops the index it is about to create.
 UPGRADE_SQL = (
     "CREATE EXTENSION IF NOT EXISTS pg_trgm",
+    "DROP INDEX CONCURRENTLY IF EXISTS ix_runs_component_trgm",
     "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_runs_component_trgm "
     "ON runs USING gin (component gin_trgm_ops)",
 )
@@ -84,13 +87,12 @@ def test_sqlite_upgrade_and_downgrade(migration_module, monkeypatch):
 
 
 def _assert_ordered_in_autocommit_block(sql, statements):
-    positions = []
-    for statement in statements:
-        assert statement in sql
-        positions.append(sql.index(statement))
-    assert positions == sorted(positions)
-    assert sql.index("COMMIT;") < positions[0]
-    assert sql.index("BEGIN;") > positions[-1]
+    """The block between COMMIT and BEGIN holds exactly these statements, in order."""
+    start = sql.index("COMMIT;") + len("COMMIT;")
+    end = sql.rindex("BEGIN;")
+    assert start < end
+    emitted = [" ".join(part.split()) for part in sql[start:end].split(";") if part.strip()]
+    assert emitted == list(statements)
 
 
 @pytest.mark.parametrize("bind_returns_none", [False, True])
