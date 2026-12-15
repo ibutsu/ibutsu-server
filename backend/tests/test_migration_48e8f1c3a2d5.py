@@ -1,5 +1,6 @@
 import importlib.util
 import io
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -116,3 +117,105 @@ def test_postgresql_offline_upgrade_and_downgrade(migration_module, monkeypatch,
     migration_module.downgrade()
     downgrade_sql = buf.getvalue()
     _assert_ordered_in_autocommit_block(downgrade_sql, DOWNGRADE_SQL)
+
+
+class _FakeResult:
+    def __init__(self, row):
+        self._row = row
+
+    def fetchone(self):
+        return self._row
+
+
+class _FakeOp:
+    """Records Alembic op calls and serves a canned pg_index catalog row."""
+
+    def __init__(self, catalog_row, as_sql=False):
+        self.calls = []
+        self.queries = []
+        self._catalog_row = catalog_row
+        self._as_sql = as_sql
+        self.bind = self
+        self.dialect = type("Dialect", (), {"name": "postgresql"})()
+
+    def get_bind(self):
+        return self.bind
+
+    def get_context(self):
+        fake = self
+
+        class _Ctx:
+            as_sql = fake._as_sql
+            dialect = fake.dialect
+
+            @staticmethod
+            @contextmanager
+            def autocommit_block():
+                fake.calls.append(("begin_autocommit",))
+                yield
+                fake.calls.append(("end_autocommit",))
+
+        return _Ctx()
+
+    def execute(self, statement, params=None):
+        # Bind.execute (catalog lookup) and op.execute (DDL) share this entry point.
+        if params is not None:
+            self.queries.append(params)
+            return _FakeResult(self._catalog_row)
+        self.calls.append(("execute", statement))
+        return None
+
+    def drop_index(self, name, **kwargs):
+        self.calls.append(("drop_index", name, kwargs))
+
+    def create_index(self, name, table, columns, **kwargs):
+        self.calls.append(("create_index", name, table, columns, kwargs))
+
+
+@pytest.mark.parametrize(
+    ("catalog_row", "as_sql", "expected_drop_schema"),
+    [
+        pytest.param(None, False, None, id="index-missing"),
+        pytest.param((True, "public"), False, None, id="index-valid"),
+        pytest.param((False, "public"), False, "public", id="index-invalid"),
+        pytest.param((False, "tenant_a"), False, "tenant_a", id="index-invalid-other-schema"),
+        pytest.param((False, "public"), True, None, id="offline-skips-lookup"),
+    ],
+)
+def test_postgresql_online_upgrade_recovers_invalid_index(
+    migration_module, monkeypatch, catalog_row, as_sql, expected_drop_schema
+):
+    """Only an invalid leftover index is dropped (schema-qualified, concurrently) before create."""
+    fake_op = _FakeOp(catalog_row, as_sql=as_sql)
+    monkeypatch.setattr(migration_module, "op", fake_op)
+
+    migration_module.upgrade()
+
+    names = [call[0] for call in fake_op.calls]
+    if expected_drop_schema is None:
+        assert "drop_index" not in names
+    else:
+        drop = next(call for call in fake_op.calls if call[0] == "drop_index")
+        assert drop[1] == "ix_runs_source_trgm"
+        assert drop[2] == {
+            "table_name": "runs",
+            "schema": expected_drop_schema,
+            "postgresql_concurrently": True,
+            "if_exists": True,
+        }
+
+    # Catalog is consulted exactly once online, never offline.
+    expected_queries = (
+        [] if as_sql else [{"index_name": "ix_runs_source_trgm", "table_name": "runs"}]
+    )
+    assert fake_op.queries == expected_queries
+
+    # Cleanup must run inside the autocommit block, after the extension and before the create.
+    expected_order = ["begin_autocommit", "execute"]
+    if expected_drop_schema is not None:
+        expected_order.append("drop_index")
+    expected_order += ["create_index", "end_autocommit"]
+    assert names == expected_order
+    create = fake_op.calls[-2]
+    assert create[4]["if_not_exists"] is True
+    assert create[4]["postgresql_concurrently"] is True
