@@ -36,14 +36,18 @@ def _validate_widget_params(widget_type, params):
         params["additional_filters"] = params.pop("filter")
 
     # Get valid parameter names for this widget type
-    valid_param_names = {p["name"] for p in WIDGET_TYPES.get(widget_type, {}).get("params", [])}
+    param_specs = {p["name"]: p for p in WIDGET_TYPES.get(widget_type, {}).get("params", [])}
+    valid_param_names = set(param_specs)
 
     # Filter out invalid parameters and log warnings for dropped parameters
     valid_params = {}
     invalid_params = []
 
     for k, v in params.items():
-        if k in valid_param_names:
+        param_spec = param_specs.get(k)
+        if param_spec:
+            if v == "" and not param_spec.get("required") and param_spec.get("type") != "string":
+                continue
             valid_params[k] = v
         else:
             invalid_params.append(k)

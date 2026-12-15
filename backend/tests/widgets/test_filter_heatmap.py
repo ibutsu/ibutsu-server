@@ -1,5 +1,7 @@
 """Tests for filter_heatmap widget"""
 
+import pytest
+
 from ibutsu_server.widgets.filter_heatmap import get_filter_heatmap
 
 MOCK_FILTERS = "component=filter-component"
@@ -243,6 +245,73 @@ def test_get_filter_heatmap_limits_builds(make_project, bulk_run_creator, fixed_
     assert "test-component" in result["heatmap"]
     # Should have slope + at most MOCK_BUILDS entries
     assert len(result["heatmap"]["test-component"]) <= MOCK_BUILDS + 1
+
+
+@pytest.mark.integration
+def test_get_filter_heatmap_count_skips(make_project, make_run, fixed_time):
+    """Test that skips can be counted against or ignored in pass rate."""
+    project = make_project(name="test-project")
+
+    make_run(
+        project_id=project.id,
+        start_time=fixed_time,
+        component="test-component",
+        summary={
+            "tests": 4,
+            "failures": 0,
+            "errors": 0,
+            "skips": 1,
+            "xfailures": 0,
+            "xpasses": 0,
+        },
+    )
+
+    count_skips_result = get_filter_heatmap(
+        "component=test-component",
+        MOCK_BUILDS,
+        MOCK_GROUP_FIELD,
+        str(project.id),
+        count_skips=True,
+    )
+    ignore_skips_result = get_filter_heatmap(
+        "component=test-component",
+        MOCK_BUILDS,
+        MOCK_GROUP_FIELD,
+        str(project.id),
+        count_skips=False,
+    )
+
+    assert count_skips_result["heatmap"]["test-component"][1][0] == 75
+    assert ignore_skips_result["heatmap"]["test-component"][1][0] == 100
+
+
+@pytest.mark.integration
+def test_get_filter_heatmap_count_skips_with_missing_skip_count(make_project, make_run, fixed_time):
+    """Test that missing skip counts are treated as zero."""
+    project = make_project(name="test-project")
+
+    make_run(
+        project_id=project.id,
+        start_time=fixed_time,
+        component="test-component",
+        summary={
+            "tests": 4,
+            "failures": 0,
+            "errors": 0,
+            "xfailures": 0,
+            "xpasses": 0,
+        },
+    )
+
+    result = get_filter_heatmap(
+        "component=test-component",
+        MOCK_BUILDS,
+        MOCK_GROUP_FIELD,
+        str(project.id),
+        count_skips=True,
+    )
+
+    assert result["heatmap"]["test-component"][1][0] == 100
 
 
 def test_get_filter_heatmap_with_zero_build_limit(make_project, bulk_run_creator, fixed_time):

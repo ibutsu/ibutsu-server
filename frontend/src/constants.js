@@ -222,6 +222,11 @@ export const RUN_RESULTS_COLUMNS = [
   'Started',
 ];
 
+export const FILTER_HEATMAP_THRESHOLD_DEFAULTS = Object.freeze({
+  skipped: 50,
+  passed: 85,
+});
+
 export const CHART_COLOR_MAP = Object.freeze({
   passed: 'var(--pf-t--chart--color--green--100)',
   failed: 'var(--pf-t--chart--color--red-orange--300)',

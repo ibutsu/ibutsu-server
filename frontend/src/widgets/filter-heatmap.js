@@ -1,4 +1,4 @@
-import { use, useEffect, useMemo, useState } from 'react';
+import { use, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   Button,
@@ -22,11 +22,21 @@ import WidgetHeader from '../components/widget-header';
 import ParamDropdown from '../components/param-dropdown';
 import { IbutsuContext } from '../components/contexts/ibutsu-context';
 import { filtersToSearchParams } from '../utilities';
-import { CHART_COLOR_MAP } from '../constants';
+import {
+  CHART_COLOR_MAP,
+  FILTER_HEATMAP_THRESHOLD_DEFAULTS,
+} from '../constants';
 
 const HEATMAP_TYPES = {
   filter: 'filter-heatmap',
   jenkins: 'jenkins-heatmap',
+};
+
+const getThreshold = (value, defaultValue) => {
+  if (value === undefined || value === '') {
+    return defaultValue;
+  }
+  return Number(value);
 };
 
 const FilterHeatmapWidget = ({
@@ -48,6 +58,7 @@ const FilterHeatmapWidget = ({
   );
   const [builds, setBuilds] = useState(params?.builds);
   const [analysisViewId, setAnalysisViewId] = useState(null);
+  const latestRequestRef = useRef(0);
 
   const context = use(IbutsuContext);
   const { primaryObject } = context;
@@ -114,6 +125,8 @@ const FilterHeatmapWidget = ({
   ]);
 
   useEffect(() => {
+    const requestId = latestRequestRef.current + 1;
+    latestRequestRef.current = requestId;
     const widgetParams = {
       ...params,
       ...(builds ? { builds: builds } : {}),
@@ -127,13 +140,19 @@ const FilterHeatmapWidget = ({
           apiParams,
         );
         const responseData = await HttpClient.handleResponse(response);
-        setData(responseData);
-        setIsError(false);
+        if (latestRequestRef.current === requestId) {
+          setData(responseData);
+          setIsError(false);
+        }
       } catch (error) {
-        setIsError(true);
+        if (latestRequestRef.current === requestId) {
+          setIsError(true);
+        }
         console.error('Error fetching heatmap data:', error);
       } finally {
-        setIsLoading(false);
+        if (latestRequestRef.current === requestId) {
+          setIsLoading(false);
+        }
       }
     };
 
@@ -150,6 +169,14 @@ const FilterHeatmapWidget = ({
   }, [countSkips, builds, params, params.count_skips, type]);
 
   const getCellStyle = (background, value, min, max, data, x) => {
+    const skippedThreshold = getThreshold(
+      params?.skipped_threshold,
+      FILTER_HEATMAP_THRESHOLD_DEFAULTS.skipped,
+    );
+    const passedThreshold = getThreshold(
+      params?.passed_threshold,
+      FILTER_HEATMAP_THRESHOLD_DEFAULTS.passed,
+    );
     let style = { paddingTop: '-8.10811px' };
     if (x === 0 && !!value) {
       if (value[0] < 0) {
@@ -162,14 +189,22 @@ const FilterHeatmapWidget = ({
         style.background = CHART_COLOR_MAP.default;
       }
     } else if (value) {
-      if (value[0] < 50) {
-        style.background = CHART_COLOR_MAP.failed;
-      } else if (value[0] <= 85 && value[0] >= 50) {
-        style.background = CHART_COLOR_MAP.skipped;
-      } else if (value[0] > 85) {
-        style.background = CHART_COLOR_MAP.passed;
-      } else if (isNaN(value[0])) {
+      if (isNaN(value[0])) {
         style.background = CHART_COLOR_MAP.default;
+      } else if (type === HEATMAP_TYPES.jenkins) {
+        if (value[0] < FILTER_HEATMAP_THRESHOLD_DEFAULTS.skipped) {
+          style.background = CHART_COLOR_MAP.failed;
+        } else if (value[0] <= FILTER_HEATMAP_THRESHOLD_DEFAULTS.passed) {
+          style.background = CHART_COLOR_MAP.skipped;
+        } else {
+          style.background = CHART_COLOR_MAP.passed;
+        }
+      } else if (value[0] < skippedThreshold) {
+        style.background = CHART_COLOR_MAP.failed;
+      } else if (value[0] < passedThreshold) {
+        style.background = CHART_COLOR_MAP.skipped;
+      } else {
+        style.background = CHART_COLOR_MAP.passed;
       }
       // handle annotations, add a border for cells with annotations
       if (value[2]) {
