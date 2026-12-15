@@ -72,3 +72,4 @@ Docker/Podman Compose
          - redis
      redis:
        image: registry.access.redhat.com/hi/valkey:8
+       command: ["--protected-mode", "no"]

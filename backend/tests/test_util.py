@@ -801,6 +801,15 @@ class TestRedisLock:
 
             mock_redis.from_url.assert_called_once()
 
+    def test_get_redis_client_does_not_retry(self, flask_app):
+        """Commands must not be replayed after an ambiguous timeout (lock safety)."""
+        client, _ = flask_app
+
+        with client.application.app_context():
+            redis_client = get_redis_client(app=client.application)
+
+        assert redis_client.get_retry().get_retries() == 0
+
 
 # Tests for util/uuid.py
 
