@@ -252,6 +252,7 @@ class Result(Model, ModelMixin):
     - ix_results_project_id_start_time: Composite (project_id, start_time DESC);
       replaces the dropped single-column ix_results_project_id, so Result.project_id
       has no index=True (otherwise autogenerate would recreate it)
+    - ix_results_test_id_start_time: Composite (test_id, start_time DESC)
     Cross-dialect:
     - ix_results_run_id_project_id: Composite index on (run_id, project_id)
     - ix_results_run_id_test_id: Composite index on (run_id, test_id)
