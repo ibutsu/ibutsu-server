@@ -90,11 +90,11 @@ spec:
     envFrom:
     - configMapRef:
         name: ibutsu-db-config
-  - name: redis
-    image: docker.io/library/redis:latest
+  - name: valkey
+    image: registry.access.redhat.com/hi/valkey:8
     resources: *resources-small
     volumeMounts:
-    - name: ibutsu-redis
+    - name: ibutsu-valkey
       mountPath: /data
   - name: backend
     image: backend
@@ -189,6 +189,6 @@ spec:
   - name: postgresql-cfg
     configMap:
       name: postgresql-logging
-  - name: ibutsu-redis
+  - name: ibutsu-valkey
     persistentVolumeClaim:
-      claimName: ibutsu-redis
+      claimName: ibutsu-valkey

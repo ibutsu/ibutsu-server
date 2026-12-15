@@ -13,7 +13,9 @@ Ibutsu uses Celery for asynchronous task processing with three distinct applicat
 Architecture Diagram
 --------------------
 
-The Celery architecture uses a Redis broker for task queue management::
+The Celery architecture uses a Redis-compatible broker for task queue management. The shipped
+manifests run Valkey 8 (``registry.access.redhat.com/hi/valkey:8``); Valkey 8 and 9 are verified
+with the ``redis`` Python client, and clients keep using ``redis://`` URLs::
 
     ┌─────────────────────────────────────────────────────────────────┐
     │                    Redis Broker                                  │
@@ -356,7 +358,7 @@ Flower Can't See Tasks
    kubectl get pods -l app=ibutsu-worker
 
    # Check Redis connectivity from Flower pod
-   kubectl exec -it <flower-pod> -- redis-cli -h redis.svc -a <password> ping
+   kubectl exec -it <flower-pod> -- valkey-cli -h redis.svc -a <password> ping
 
    # Verify CELERY_BROKER_URL matches across all containers
    kubectl get deployment ibutsu-worker -o yaml | grep CELERY_BROKER_URL
@@ -427,10 +429,10 @@ High Redis Memory Usage
 .. code-block:: bash
 
    # Check Redis memory usage
-   kubectl exec -it <redis-pod> -- redis-cli -a <password> INFO memory
+   kubectl exec -it <redis-pod> -- valkey-cli -a <password> INFO memory
 
    # Check number of keys
-   kubectl exec -it <redis-pod> -- redis-cli -a <password> DBSIZE
+   kubectl exec -it <redis-pod> -- valkey-cli -a <password> DBSIZE
 
    # Configure result expiration in backend config
    # Set CELERY_RESULT_EXPIRES environment variable

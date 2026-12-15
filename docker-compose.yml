@@ -102,4 +102,6 @@ services:
       backend:
         condition: service_healthy
   redis:
-    image: redis:latest
+    image: registry.access.redhat.com/hi/valkey:8
+    # Compose peers connect over the bridge network; protected mode would reject them
+    command: ["--protected-mode", "no"]

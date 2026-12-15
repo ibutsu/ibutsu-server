@@ -80,4 +80,4 @@ The backend of the server is made up of 5 parts:
 * The task worker, which runs async tasks, written with Celery
 * The task monitor, which keeps tabs on task failures
 * A `PostgreSQL <https://www.postgresql.org/>`_ instance, which is the database
-* A `Redis <https://redis.io>`_ instance, which is used by the task worker
+* A `Valkey <https://valkey.io>`_ instance (Redis-compatible), which is used by the task worker

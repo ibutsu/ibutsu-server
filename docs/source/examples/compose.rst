@@ -71,4 +71,5 @@ Docker/Podman Compose
          - postgres
          - redis
      redis:
-       image: redis:latest
+       image: registry.access.redhat.com/hi/valkey:8
+       command: ["--protected-mode", "no"]

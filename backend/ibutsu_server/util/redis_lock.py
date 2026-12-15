@@ -4,7 +4,9 @@ from contextlib import contextmanager, suppress
 
 from flask import Flask
 from redis import Redis
+from redis.backoff import NoBackoff
 from redis.exceptions import LockError
+from redis.retry import Retry
 
 from ibutsu_server.constants import (
     LOCK_EXPIRE,
@@ -24,6 +26,9 @@ def get_redis_client(app: Flask | None = None) -> Redis:
         app.config["CELERY_BROKER_URL"],
         socket_timeout=SOCKET_TIMEOUT,
         socket_connect_timeout=SOCKET_CONNECT_TIMEOUT,
+        # Never replay a command after an ambiguous timeout: a replayed SET NX would see
+        # its own key and report contention, stranding the lock for LOCK_TTL seconds.
+        retry=Retry(NoBackoff(), 0),
     )
 
 
