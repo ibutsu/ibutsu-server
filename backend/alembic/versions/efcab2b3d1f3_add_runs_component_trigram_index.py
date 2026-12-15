@@ -45,10 +45,21 @@ _INVALID_INDEX_SQL = sa.text(
 
 
 def _drop_invalid_index(index_name: str, table_name: str) -> None:
-    """Drop an index left invalid by an interrupted concurrent build."""
-    bind = op.get_bind()
-    if bind is None or _is_offline():
+    """Drop an index left invalid by an interrupted concurrent build.
+
+    Offline there is no catalog to inspect, and CREATE INDEX ... IF NOT EXISTS
+    would silently keep an invalid index. The emitted SQL therefore drops the
+    index unconditionally; it is recreated right after.
+    """
+    if _is_offline():
+        op.drop_index(
+            index_name,
+            table_name=table_name,
+            postgresql_concurrently=True,
+            if_exists=True,
+        )
         return
+    bind = op.get_bind()
     row = bind.execute(
         _INVALID_INDEX_SQL,
         {"index_name": index_name, "table_name": table_name},
