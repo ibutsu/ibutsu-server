@@ -44,7 +44,7 @@ def test_alembic_heads_single_head():
     script_dir = ScriptDirectory.from_config(alembic_cfg)
     heads = script_dir.get_heads()
     assert len(heads) == 1
-    assert heads[0] == "e962d74cd283"
+    assert heads[0] == "48e8f1c3a2d5"
 
 
 def test_sqlite_upgrade_and_downgrade(migration_module, monkeypatch, sqlite_engine):
