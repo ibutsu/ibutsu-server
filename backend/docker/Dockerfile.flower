@@ -45,7 +45,7 @@ RUN CELERY_BROKER_URL=redis://build-check:6379 \
 # package manager). The virtualenv built above points at /usr/bin/python3.14,
 # which is the same interpreter shipped here.
 # ---------------------------------------------------------------------------
-FROM registry.access.redhat.com/hi/python:3.14-runtime@sha256:ec1230c772a07fcd3bf4ec2303b34eefe62e125bab085ff195e04c5da5252e5b
+FROM registry.access.redhat.com/hi/python:3.14-runtime@sha256:03c9776e0fc586e7f44cf109c950f59cfc9fba602f0462704b7f5399ef4dfc9f
 
 ENV PATH="/app/.venv/bin:$PATH"
 
