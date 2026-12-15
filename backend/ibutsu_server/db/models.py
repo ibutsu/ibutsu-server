@@ -292,6 +292,7 @@ class Run(Model, ModelMixin):
     - ix_runs_tags: GIN index on data->'tags'
     - ix_runs_pass_percent: Expression index on ((summary->>'pass_percent')::int)
     - ix_runs_project_id_start_time: Composite (project_id, start_time DESC)
+    - ix_runs_source_trgm: GIN trigram index on source (pg_trgm, gin_trgm_ops)
     """
 
     __tablename__ = "runs"
