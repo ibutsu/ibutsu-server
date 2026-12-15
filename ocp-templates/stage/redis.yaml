@@ -37,6 +37,9 @@ objects:
           args:
           - --requirepass
           - $(REDIS_PASSWORD)
+          # Valkey 8 cannot load the RDB (format 17) a Redis 8 server left on the PVC
+          - --dbfilename
+          - valkey.rdb
           imagePullPolicy: IfNotPresent
           livenessProbe:
             failureThreshold: 3
