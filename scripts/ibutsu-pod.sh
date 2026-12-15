@@ -23,6 +23,8 @@ POSTGRES_EXTRA_ARGS=()
 REDIS_EXTRA_ARGS=()
 BACKEND_EXTRA_ARGS=()
 PYTHON_IMAGE=registry.access.redhat.com/ubi9/python-314:latest
+# Override with REDIS_IMAGE to use a different Redis image or mirror
+REDIS_IMAGE="${REDIS_IMAGE:-docker.io/library/redis:8-alpine}"
 
 # Dev-mount containers build their environment from backend/uv.lock. UV_PROJECT_ENVIRONMENT keeps the
 # venv out of the mounted ./backend so it cannot clash with a host .venv.
@@ -408,7 +410,7 @@ podman run -dt \
     --pod "$POD_NAME" \
     "${REDIS_EXTRA_ARGS[@]}" \
     --name ibutsu-redis \
-    quay.io/fedora/redis-7
+    "$REDIS_IMAGE"
 
 start_debug_logs ibutsu-redis
 echo -n "Waiting for redis to respond: "
