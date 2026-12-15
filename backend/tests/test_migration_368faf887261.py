@@ -9,8 +9,11 @@ from alembic.operations import Operations
 
 INDEX_NAMES = ("ix_results_test_id_trgm",)
 
+# Offline SQL cannot inspect pg_index, so the build is preceded by an unconditional
+# drop of this index; otherwise an invalid leftover would be kept by IF NOT EXISTS.
 UPGRADE_SQL = (
     "CREATE EXTENSION IF NOT EXISTS pg_trgm",
+    "DROP INDEX CONCURRENTLY IF EXISTS ix_results_test_id_trgm",
     "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_results_test_id_trgm "
     "ON results USING gin (test_id gin_trgm_ops)",
 )
