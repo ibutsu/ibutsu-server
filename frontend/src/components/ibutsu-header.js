@@ -1,4 +1,4 @@
-import { use, useCallback, useEffect, useRef, useState } from 'react';
+import { use, useEffect, useState } from 'react';
 import {
   AboutModal,
   Brand,
@@ -47,12 +47,11 @@ import { useNavigate, useParams } from 'react-router';
 import { setDocumentDarkTheme } from '../utilities';
 
 // Project menu: up to 70% of the viewport height (at least the room for 10
-// options, each ~4rem with its description line), shrunk to the space left
-// below the toggle, but never under 20rem.
-const PROJECT_MENU_MIN_HEIGHT = '20rem';
-const PROJECT_MENU_BOTTOM_MARGIN_PX = 16;
-const projectMenuMaxHeight = (availablePx) =>
-  `max(${PROJECT_MENU_MIN_HEIGHT}, min(max(70vh, 40rem), ${Math.max(availablePx, 0)}px))`;
+// options, each ~4rem with its description line). The toggle lives in the
+// fixed-height masthead, so the 6rem reserve (masthead + bottom margin) keeps
+// the menu inside short windows. Never under 20rem.
+const PROJECT_MENU_MAX_HEIGHT =
+  'max(20rem, min(max(70vh, 40rem), calc(100vh - 6rem)))';
 
 const IbutsuHeader = () => {
   // hooks
@@ -75,36 +74,6 @@ const IbutsuHeader = () => {
   const [filteredProjects, setFilteredProjects] = useState([]);
   const [isAboutOpen, setIsAboutOpen] = useState();
   const [endpoint] = useState('project'); // TODO: portal dashboard
-  const [menuMaxHeight, setMenuMaxHeight] = useState(() =>
-    projectMenuMaxHeight(window.innerHeight),
-  );
-  const projectSelectorRef = useRef(null);
-
-  const updateMenuMaxHeight = useCallback(() => {
-    const toggleBottom =
-      projectSelectorRef.current?.getBoundingClientRect().bottom ?? 0;
-    setMenuMaxHeight(
-      projectMenuMaxHeight(
-        window.innerHeight - toggleBottom - PROJECT_MENU_BOTTOM_MARGIN_PX,
-      ),
-    );
-  }, []);
-
-  const toggleProjectSelect = (isOpen) => {
-    if (isOpen) {
-      updateMenuMaxHeight();
-    }
-    setIsProjectSelectOpen(isOpen);
-  };
-
-  useEffect(() => {
-    // keep the open menu within the window while it is resized
-    if (!isProjectSelectOpen) {
-      return undefined;
-    }
-    window.addEventListener('resize', updateMenuMaxHeight);
-    return () => window.removeEventListener('resize', updateMenuMaxHeight);
-  }, [isProjectSelectOpen, updateMenuMaxHeight]);
 
   // values from hooks
   const { project_id } = params;
@@ -220,7 +189,7 @@ const IbutsuHeader = () => {
     <MenuToggle
       variant="typeahead"
       onClick={() => {
-        toggleProjectSelect(!isProjectSelectOpen);
+        setIsProjectSelectOpen(!isProjectSelectOpen);
       }}
       isExpanded={isProjectSelectOpen}
       isFullWidth
@@ -231,7 +200,7 @@ const IbutsuHeader = () => {
         <TextInputGroupMain
           value={inputValue}
           onClick={() => {
-            toggleProjectSelect(!isProjectSelectOpen);
+            setIsProjectSelectOpen(!isProjectSelectOpen);
           }}
           onChange={onProjectTextInputChange}
           id="typeahead-select-input"
@@ -258,16 +227,16 @@ const IbutsuHeader = () => {
 
   const projectSelect = (
     <Flex>
-      <FlexItem id="project-selector" ref={projectSelectorRef}>
+      <FlexItem id="project-selector">
         <Select
           id="typeahead-select"
           isOpen={isProjectSelectOpen}
           selected={selectedProject}
           onSelect={onProjectSelect}
-          onOpenChange={toggleProjectSelect}
+          onOpenChange={setIsProjectSelectOpen}
           toggle={toggle}
           isScrollable
-          maxMenuHeight={menuMaxHeight}
+          maxMenuHeight={PROJECT_MENU_MAX_HEIGHT}
           ouiaId="project-select-dropdown"
         >
           <SelectList id="select-typeahead-listbox">
