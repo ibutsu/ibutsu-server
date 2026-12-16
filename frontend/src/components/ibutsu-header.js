@@ -46,6 +46,13 @@ import { IbutsuContext } from './contexts/ibutsu-context';
 import { useNavigate, useParams } from 'react-router';
 import { setDocumentDarkTheme } from '../utilities';
 
+// Project menu: up to 70% of the viewport height (at least the room for 10
+// options, each ~4rem with its description line). The toggle lives in the
+// fixed-height masthead, so the 6rem reserve (masthead + bottom margin) keeps
+// the menu inside short windows. Never under 20rem.
+const PROJECT_MENU_MAX_HEIGHT =
+  'max(20rem, min(max(70vh, 40rem), calc(100vh - 6rem)))';
+
 const IbutsuHeader = () => {
   // hooks
   const {
@@ -226,10 +233,10 @@ const IbutsuHeader = () => {
           isOpen={isProjectSelectOpen}
           selected={selectedProject}
           onSelect={onProjectSelect}
-          onOpenChange={(isOpen) => {
-            setIsProjectSelectOpen(isOpen);
-          }}
+          onOpenChange={setIsProjectSelectOpen}
           toggle={toggle}
+          isScrollable
+          maxMenuHeight={PROJECT_MENU_MAX_HEIGHT}
           ouiaId="project-select-dropdown"
         >
           <SelectList id="select-typeahead-listbox">

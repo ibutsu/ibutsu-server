@@ -239,6 +239,20 @@ describe('IbutsuHeader', () => {
       });
     });
 
+    it('should make the dropdown scrollable with a viewport-based height cap', async () => {
+      renderComponent();
+      vi.advanceTimersByTime(100);
+
+      const input = await screen.findByPlaceholderText('No active project');
+      fireEvent.click(input);
+
+      const option = await screen.findByText('Test Project');
+      const content = option.closest('.pf-v6-c-menu__content');
+      expect(
+        content.style.getPropertyValue('--pf-v6-c-menu__content--MaxHeight'),
+      ).toBe('max(20rem, min(max(70vh, 40rem), calc(100vh - 6rem)))');
+    });
+
     it('should filter projects when typing', async () => {
       renderComponent();
       vi.advanceTimersByTime(100);
