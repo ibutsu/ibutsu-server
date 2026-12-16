@@ -173,6 +173,50 @@ describe('IbutsuSidebar', () => {
         screen.queryByRole('link', { name: 'Jenkins Analysis' }),
       ).not.toBeInTheDocument();
     });
+
+    it('should render the Manage Views link', async () => {
+      renderSidebar();
+      vi.advanceTimersByTime(100);
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('link', { name: 'Manage Views' }),
+        ).toHaveAttribute('href', `/project/${projectId}/views`);
+      });
+    });
+
+    it('should refetch views when viewsVersion changes', async () => {
+      const { rerender } = renderSidebar({ viewsVersion: 0 });
+      vi.advanceTimersByTime(100);
+      await waitFor(() => expect(HttpClient.get).toHaveBeenCalledTimes(1));
+
+      HttpClient.get.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          widgets: [{ id: 'view-9', title: 'New View', widget: 'x-view' }],
+        }),
+      });
+      rerender(
+        <MemoryRouter initialEntries={[`/project/${projectId}/dashboard`]}>
+          <IbutsuContext value={{ ...defaultContextValue, viewsVersion: 1 }}>
+            <Routes>
+              <Route
+                path="/project/:project_id/*"
+                element={<IbutsuSidebar />}
+              />
+            </Routes>
+          </IbutsuContext>
+        </MemoryRouter>,
+      );
+      vi.advanceTimersByTime(100);
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('link', { name: 'New View' }),
+        ).toBeInTheDocument();
+      });
+      expect(HttpClient.get).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('Render guards', () => {

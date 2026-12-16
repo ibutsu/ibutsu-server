@@ -913,6 +913,142 @@ paths:
           description: The dashboard was deleted
         "404":
           description: The dashboard was not found
+  /run-bookmark:
+    get:
+      tags:
+        - run-bookmark
+      summary: Get the bookmarks of a test runs dashboard view in a project
+      operationId: ibutsu_server.controllers.run_bookmark_controller.get_run_bookmark_list
+      parameters:
+        - $ref: '#/components/parameters/RunBookmarkViewId'
+        - $ref: '#/components/parameters/RunBookmarkProjectId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        "200":
+          description: Array of bookmarks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunBookmarkList'
+        "400":
+          description: The view is not a test runs dashboard view in this project
+        "403":
+          description: The user is not a member of the project
+        "404":
+          description: Project not found
+    post:
+      tags:
+        - run-bookmark
+      summary: Create a bookmark
+      operationId: ibutsu_server.controllers.run_bookmark_controller.add_run_bookmark
+      requestBody:
+        $ref: '#/components/requestBodies/RunBookmark'
+      responses:
+        "201":
+          description: A bookmark was created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunBookmark'
+        "400":
+          description: "Bad request, JSON required, invalid name, filters or view, or limit reached"
+        "403":
+          description: The user is not a member of the project
+        "404":
+          description: Project not found
+        "409":
+          description: A bookmark with this name already exists
+  /run-bookmark/home:
+    get:
+      tags:
+        - run-bookmark
+      summary: Get the latest run for each bookmark shown on Home
+      operationId: ibutsu_server.controllers.run_bookmark_controller.get_run_bookmark_home
+      parameters:
+        - $ref: '#/components/parameters/RunBookmarkViewId'
+        - $ref: '#/components/parameters/RunBookmarkProjectId'
+        - name: days
+          in: query
+          description: How many days back to look for each bookmark's latest run
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 365
+            default: 30
+      responses:
+        "200":
+          description: The latest run per Home bookmark
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunBookmarkHome'
+        "400":
+          description: The view is not a test runs dashboard view in this project
+        "403":
+          description: The user is not a member of the project
+        "404":
+          description: Project not found
+  /run-bookmark/{id}:
+    get:
+      tags:
+        - run-bookmark
+      summary: Get a single bookmark by ID
+      operationId: ibutsu_server.controllers.run_bookmark_controller.get_run_bookmark
+      parameters:
+        - $ref: '#/components/parameters/RunBookmarkId'
+      responses:
+        "200":
+          description: Bookmark object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunBookmark'
+        "403":
+          description: The user is not a member of the bookmark's project
+        "404":
+          description: Bookmark not found
+    put:
+      tags:
+        - run-bookmark
+      summary: Update a bookmark's name, filters or show_on_home flag
+      operationId: ibutsu_server.controllers.run_bookmark_controller.update_run_bookmark
+      parameters:
+        - $ref: '#/components/parameters/RunBookmarkId'
+      requestBody:
+        $ref: '#/components/requestBodies/RunBookmark'
+      responses:
+        "200":
+          description: Bookmark object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunBookmark'
+        "400":
+          description: "Bad request, JSON required or invalid name or filters"
+        "403":
+          description: The user is not a member of the bookmark's project
+        "404":
+          description: Bookmark not found
+        "409":
+          description: A bookmark with this name already exists
+    delete:
+      tags:
+        - run-bookmark
+      summary: Delete a bookmark
+      operationId: ibutsu_server.controllers.run_bookmark_controller.delete_run_bookmark
+      parameters:
+        - $ref: '#/components/parameters/RunBookmarkId'
+      responses:
+        "200":
+          description: The bookmark was deleted
+        "403":
+          description: The user is not a member of the bookmark's project
+        "404":
+          description: Bookmark not found
   /widget/types:
     get:
       tags:
@@ -2758,6 +2894,71 @@ components:
             pageSize: 25
             totalPages: 10
             totalItems: 243
+    RunBookmark:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique ID of the bookmark
+        name:
+          type: string
+          description: Name of the bookmark, unique per view and project (case-insensitive)
+        filters:
+          type: array
+          description: Run filter strings in the form {field}{operator}{value}
+          items:
+            type: string
+        show_on_home:
+          type: boolean
+          description: Whether the bookmark's latest run is shown on the Home tab
+        project_id:
+          type: string
+          format: uuid
+          description: The project the bookmark is shared in
+        view_id:
+          type: string
+          format: uuid
+          description: The test runs dashboard view the bookmark belongs to
+      x-examples:
+        - id: 8b2f6a2e-4c1d-4f7e-9a3b-1d2e3f4a5b6c
+          name: UI failures
+          filters:
+            - component~^ui
+            - summary.failures)1
+          show_on_home: true
+          project_id: 44941c55-9736-42f6-acce-ca3c4739d0f3
+          view_id: 62faa4ce-d264-46c2-813e-579949c8ab9b
+    RunBookmarkList:
+      type: object
+      properties:
+        bookmarks:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunBookmark'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+    RunBookmarkHome:
+      type: object
+      properties:
+        days:
+          type: integer
+          description: The lookback window in days
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              bookmark:
+                $ref: '#/components/schemas/RunBookmark'
+              run:
+                description: The latest matching run, or null when none is in the window
+                oneOf:
+                  - $ref: '#/components/schemas/Run'
+                  - type: object
+                    nullable: true
+                    enum:
+                      - null
     DashboardList:
       type: object
       properties:
@@ -2905,6 +3106,36 @@ components:
         type: integer
         format: int32
         minimum: 1
+    RunBookmarkViewId:
+      name: view_id
+      in: query
+      description: ID of the test runs dashboard view
+      required: true
+      style: form
+      explode: true
+      schema:
+        type: string
+        format: uuid
+    RunBookmarkProjectId:
+      name: project_id
+      in: query
+      description: ID of the project the bookmarks are shared in
+      required: true
+      style: form
+      explode: true
+      schema:
+        type: string
+        format: uuid
+    RunBookmarkId:
+      name: id
+      in: path
+      description: ID of the bookmark
+      required: true
+      style: simple
+      explode: false
+      schema:
+        type: string
+        format: uuid
   requestBodies:
     Result:
       description: Result item
@@ -2984,6 +3215,12 @@ components:
           application/json:
             schema:
               $ref: '#/components/schemas/Dashboard'
+    RunBookmark:
+        description: Run bookmark
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunBookmark'
   securitySchemes:
     jwt:
       type: http

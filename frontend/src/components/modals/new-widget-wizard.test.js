@@ -215,16 +215,24 @@ describe('NewWidgetWizard', () => {
       expect(screen.getByText('Select a widget type')).toBeInTheDocument();
     });
 
-    it('should fetch widget types on mount', async () => {
-      renderWizard();
+    it.each([
+      ['widget', 'Add Widget', 'Select a widget type'],
+      ['view', 'Add View', 'Select a view type'],
+    ])(
+      'should fetch %s types on mount and use matching wording',
+      async (kind, heading, prompt) => {
+        renderWizard({ kind });
 
-      await waitFor(() => {
-        expect(HttpClient.get).toHaveBeenCalledWith(
-          ['http://localhost:8080/api', 'widget', 'types'],
-          { type: 'widget' },
-        );
-      });
-    });
+        await waitFor(() => {
+          expect(HttpClient.get).toHaveBeenCalledWith(
+            ['http://localhost:8080/api', 'widget', 'types'],
+            { type: kind },
+          );
+        });
+        expect(screen.getByText(heading)).toBeInTheDocument();
+        expect(screen.getByText(prompt)).toBeInTheDocument();
+      },
+    );
 
     it('should display all widget type options', async () => {
       renderWizard();
@@ -565,78 +573,88 @@ describe('NewWidgetWizard', () => {
   });
 
   describe('Widget saving', () => {
-    it('should parse integer parameters correctly', async () => {
-      const saveCallback = vi.fn();
-      renderWizard({ saveCallback });
+    it.each([
+      ['widget', undefined, false],
+      ['view', undefined, false],
+      ['view', false, true],
+    ])(
+      'should parse integer parameters and save type %s (save resolves %s)',
+      async (kind, saveResult, keepsInputs) => {
+        const saveCallback = vi.fn().mockResolvedValue(saveResult);
+        renderWizard({ saveCallback, kind });
 
-      // Complete wizard with custom builds value
-      await waitFor(() => {
-        expect(screen.getByLabelText('Filtered Heatmap')).toBeInTheDocument();
-      });
-      fireEvent.click(screen.getByLabelText('Filtered Heatmap'));
-
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /next/i }));
-      });
-
-      await waitFor(() => {
-        expect(screen.getByLabelText(/title/i)).toBeInTheDocument();
-      });
-
-      await act(async () => {
-        fireEvent.change(screen.getByLabelText(/title/i), {
-          target: { value: 'Test Widget' },
+        // Complete wizard with custom builds value
+        await waitFor(() => {
+          expect(screen.getByLabelText('Filtered Heatmap')).toBeInTheDocument();
         });
-      });
+        fireEvent.click(screen.getByLabelText('Filtered Heatmap'));
 
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /next/i }));
-      });
-
-      await waitFor(() => {
-        expect(screen.getByLabelText('builds')).toBeInTheDocument();
-      });
-
-      await act(async () => {
-        fireEvent.change(screen.getByLabelText('builds'), {
-          target: { value: '10' },
+        await act(async () => {
+          fireEvent.click(screen.getByRole('button', { name: /next/i }));
         });
-      });
 
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /next/i }));
-      });
+        await waitFor(() => {
+          expect(screen.getByLabelText(/title/i)).toBeInTheDocument();
+        });
 
-      // Skip to end - filter component renders "Filters" text
-      await waitFor(() => {
-        expect(screen.getByText('Filters')).toBeInTheDocument();
-      });
+        await act(async () => {
+          fireEvent.change(screen.getByLabelText(/title/i), {
+            target: { value: 'Test Widget' },
+          });
+        });
 
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /next/i }));
-      });
+        await act(async () => {
+          fireEvent.click(screen.getByRole('button', { name: /next/i }));
+        });
 
-      await waitFor(() => {
-        expect(
-          screen.getByRole('heading', { name: /review details/i }),
-        ).toBeInTheDocument();
-      });
+        await waitFor(() => {
+          expect(screen.getByLabelText('builds')).toBeInTheDocument();
+        });
 
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /finish/i }));
-      });
+        await act(async () => {
+          fireEvent.change(screen.getByLabelText('builds'), {
+            target: { value: '10' },
+          });
+        });
 
-      // Verify builds was parsed as integer
-      await waitFor(() => {
-        expect(saveCallback).toHaveBeenCalledWith(
-          expect.objectContaining({
-            params: expect.objectContaining({
-              builds: 10, // Should be integer, not string
+        await act(async () => {
+          fireEvent.click(screen.getByRole('button', { name: /next/i }));
+        });
+
+        // Skip to end - filter component renders "Filters" text
+        await waitFor(() => {
+          expect(screen.getByText('Filters')).toBeInTheDocument();
+        });
+
+        await act(async () => {
+          fireEvent.click(screen.getByRole('button', { name: /next/i }));
+        });
+
+        await waitFor(() => {
+          expect(
+            screen.getByRole('heading', { name: /review details/i }),
+          ).toBeInTheDocument();
+        });
+
+        await act(async () => {
+          fireEvent.click(screen.getByRole('button', { name: /finish/i }));
+        });
+
+        // Verify builds was parsed as integer
+        await waitFor(() => {
+          expect(saveCallback).toHaveBeenCalledWith(
+            expect.objectContaining({
+              type: kind,
+              params: expect.objectContaining({
+                builds: 10, // Should be integer, not string
+              }),
             }),
-          }),
-        );
-      });
-    });
+          );
+        });
+        // A failed save (false) keeps the entered title on the review step
+        expect(screen.queryByText('Test Widget') !== null).toBe(keepsInputs);
+      },
+    );
   });
 
   describe('Review step', () => {

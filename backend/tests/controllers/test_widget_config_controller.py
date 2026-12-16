@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 
 from ibutsu_server.db import db
-from ibutsu_server.db.models import WidgetConfig
+from ibutsu_server.db.models import RunBookmark, WidgetConfig
 
 
 def test_get_widget_config_list(flask_app, make_project, make_widget_config, auth_headers):
@@ -166,6 +166,34 @@ def test_delete_widget_config(flask_app, make_project, make_widget_config, auth_
     with client.application.app_context():
         deleted_widget = db.session.get(WidgetConfig, str(widget_id))
         assert deleted_widget is None
+
+
+@pytest.mark.integration
+def test_delete_view_removes_run_bookmarks(
+    flask_app, make_project, make_widget_config, auth_headers
+):
+    """Deleting a test-runs-dashboard-view deletes its bookmarks"""
+    client, jwt_token = flask_app
+    project = make_project(name="bookmark-cascade-project")
+    view = make_widget_config(project_id=project.id, type="view", widget="test-runs-dashboard-view")
+    bookmark_id = str(uuid4())
+    with client.application.app_context():
+        db.session.add(
+            RunBookmark(
+                id=bookmark_id,
+                name="UI",
+                filters=["component~ui"],
+                project_id=project.id,
+                view_id=view.id,
+            )
+        )
+        db.session.commit()
+
+    response = client.delete(f"/api/widget-config/{view.id}", headers=auth_headers(jwt_token))
+    assert response.status_code == 200, response.text
+
+    with client.application.app_context():
+        assert db.session.get(RunBookmark, bookmark_id) is None
 
 
 def test_delete_widget_config_not_found(flask_app, auth_headers):

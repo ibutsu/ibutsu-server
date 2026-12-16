@@ -66,6 +66,7 @@ const getEmptyColumnScreenReaderText = (column, columnIndex, columnCount) => {
 const FilterTable = ({
   selectable = false,
   expandable = false,
+  expandedRowIds, // when defined, expansion is controlled by the parent
   isError,
   onCollapse,
   onRowSelectCallback,
@@ -159,7 +160,8 @@ const FilterTable = ({
   };
 
   // Check if a row is expanded
-  const isRowExpanded = (row) => expandedRows.includes(row.id);
+  const isRowExpanded = (row) =>
+    (expandedRowIds ?? expandedRows).includes(row.id);
 
   // Handle row expansion
   const setRowExpanded = (row, isExpanding = true) => {
@@ -173,7 +175,9 @@ const FilterTable = ({
   const handleToggle = (event, rowIndex) => {
     const row = rows[rowIndex];
     const isExpanding = !isRowExpanded(row);
-    setRowExpanded(row, isExpanding);
+    if (expandedRowIds === undefined) {
+      setRowExpanded(row, isExpanding);
+    }
 
     // Call parent callback if provided
     if (onCollapse) {

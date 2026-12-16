@@ -124,7 +124,7 @@ const ResultView = ({
 
   const runLink = useMemo(() => {
     return testResult?.run_id ? (
-      <Link to={`../runs/${testResult.run_id}#summary`} relative="Path">
+      <Link to={`/project/${project_id}/runs/${testResult.run_id}#summary`}>
         {testResult.run_id}
       </Link>
     ) : (
@@ -132,7 +132,7 @@ const ResultView = ({
         No run_id
       </Button>
     );
-  }, [testResult]);
+  }, [testResult, project_id]);
 
   const componentLink = useMemo(() => {
     const componentSearch = filtersToSearchParams([

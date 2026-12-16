@@ -484,7 +484,38 @@ WIDGET_TYPES = {
         ],
         "type": "widget",
     },
+    "test-runs-dashboard-view": {
+        "id": "test-runs-dashboard-view",
+        "title": "Test Runs Dashboard",
+        "description": (
+            "Triage runs: expand result counts, read logs, save bookmarks with a Home summary"
+        ),
+        "params": [
+            {
+                "name": "fields",
+                "description": (
+                    "Run fields shown as columns and quick regex filters "
+                    "(run columns or metadata.* paths); defaults to component, env, source"
+                ),
+                "type": "list",
+            },
+            {
+                "name": "home_days",
+                "description": (
+                    "How many days back Home looks for each bookmark's latest run (1-365)"
+                ),
+                "type": "integer",
+                "default": 30,
+            },
+        ],
+        "type": "view",
+    },
 }
+
+TEST_RUNS_DASHBOARD_VIEW = "test-runs-dashboard-view"
+MAX_RUN_BOOKMARKS = 50
+RUN_BOOKMARK_HOME_DAYS_DEFAULT = 30
+RUN_BOOKMARK_HOME_DAYS_MAX = 365
 
 RESPONSE_JSON_REQ = f"{HTTPStatus.BAD_REQUEST.phrase} JSON required", HTTPStatus.BAD_REQUEST
 

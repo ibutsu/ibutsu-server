@@ -41,7 +41,7 @@ OPER_COMPARE = {
     ")": lambda column, value: column >= value,
     "(": lambda column, value: column <= value,
     "*": lambda column, value: column.in_(value),
-    "~": lambda column, value: column.op("~")(value),
+    "~": lambda column, value: column.regexp_match(value),
     "%": lambda column, value: column.ilike("%" + value + "%"),
 }
 FIELD_RE_PATTERN = r"[a-zA-Z0-9._-]+"

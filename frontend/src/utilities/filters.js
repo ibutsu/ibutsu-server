@@ -96,6 +96,34 @@ export const parseFilter = (paramKey) => {
   }
 };
 
+// Reverse mapping from opChar to operator key
+const OP_CHAR_TO_OPERATOR = Object.entries(OPERATIONS).reduce(
+  (acc, [op, { opChar }]) => ({ ...acc, [opChar]: op }),
+  {},
+);
+
+// Field is matched lazily so op chars inside values (e.g. regex parens)
+// stay in the value; at each position the longest op is tried first.
+const API_FILTER_RE = new RegExp(
+  `^(.+?)(${Object.keys(OP_CHAR_TO_OPERATOR)
+    .map((c) => c.replace(/([.?*+^$[\]\\(){}|-])/g, '\\$1'))
+    .sort((a, b) => b.length - a.length)
+    .join('|')})(.+)$`,
+);
+
+// Parse a single API filter expression ({field}{opChar}{value}).
+// Returns null when no known operator matches.
+export const parseAPIFilterString = (str) => {
+  if (typeof str !== 'string') return null;
+  const m = str.trim().match(API_FILTER_RE);
+  if (!m) return null;
+  return {
+    field: m[1],
+    operator: OP_CHAR_TO_OPERATOR[m[2]],
+    value: m[3],
+  };
+};
+
 /**
  * Convert API filter strings back to filter objects
  * @param {string} filterString - Comma-separated API filter string like "field=value,field2>value2"
@@ -104,32 +132,13 @@ export const parseFilter = (paramKey) => {
 export const apiParamsToFilters = (filterString = '') => {
   if (typeof filterString !== 'string' || !filterString.trim()) return [];
 
-  // Create reverse mapping from opChar to operator key
-  const opCharToOperator = Object.entries(OPERATIONS).reduce(
-    (acc, [op, { opChar }]) => ({ ...acc, [opChar]: op }),
-    {},
-  );
-
-  // Build a regex that matches the longest ops first (>=, <=, !=, then =, >, <, etc)
-  const opCharsPattern = Object.keys(opCharToOperator)
-    .map((c) => c.replace(/([.?*+^$[\]\\(){}|-])/g, '\\$1'))
-    .sort((a, b) => b.length - a.length)
-    .join('|');
-  const FILTER_RE = new RegExp(`^(.+)(${opCharsPattern})(.+)$`);
-
   return filterString
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
     .map((str) => {
-      const m = str.match(FILTER_RE);
-      if (m) {
-        return {
-          field: m[1],
-          operator: opCharToOperator[m[2]],
-          value: m[3],
-        };
-      }
+      const parsed = parseAPIFilterString(str);
+      if (parsed) return parsed;
       // fallback to eq if no match
       const [field, value] = str.split('=');
       return { field, operator: 'eq', value };

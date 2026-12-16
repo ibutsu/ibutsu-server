@@ -577,9 +577,10 @@ describe('ResultView Component - Continuous Rendering Issue', () => {
       await waitFor(() => {
         const runLink = screen.getByText(mockResult.run_id);
         expect(runLink).toBeInTheDocument();
+        // absolute so it also works when rendered inside a view drawer
         expect(runLink.closest('a')).toHaveAttribute(
           'href',
-          expect.stringContaining(mockResult.run_id),
+          `/project/550e8400-e29b-41d4-a716-446655440000/runs/${mockResult.run_id}#summary`,
         );
       });
     });

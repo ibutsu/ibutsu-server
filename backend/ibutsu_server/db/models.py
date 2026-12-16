@@ -4,10 +4,12 @@ from uuid import uuid4
 
 # SQLAlchemy 2.0+ imports
 from sqlalchemy import (
+    Index,
     Text as sa_text,  # noqa: N813
     cast as sa_cast,
     delete as sqlalchemy_delete,
     func,
+    text,
     update as sqlalchemy_update,
 )
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -31,6 +33,8 @@ from ibutsu_server.db.base import (
 )
 from ibutsu_server.db.types import PortableJSON, PortableUUID
 from ibutsu_server.util import merge_dicts
+
+RUN_BOOKMARK_NAME_INDEX = "uq_run_bookmarks_view_project_name"
 
 
 def _gen_uuid():
@@ -332,6 +336,37 @@ class WidgetConfig(Model, ModelMixin):
     widget = Column(Text, index=True)
 
     project = relationship("Project", back_populates="widget_configs")
+    run_bookmarks = relationship("RunBookmark", cascade="all, delete-orphan", backref="view")
+
+
+class RunBookmark(Model, ModelMixin):
+    """A named, project-shared set of run filters for a test-runs-dashboard-view.
+
+    Bookmarks belong to one ``test-runs-dashboard-view`` WidgetConfig within one project.
+    A global view (``project_id`` NULL) gets separate bookmarks per project.
+    Names are unique case-insensitively per view and project (``lower(name)`` index).
+    """
+
+    __tablename__ = "run_bookmarks"
+    __table_args__ = (
+        Index(
+            RUN_BOOKMARK_NAME_INDEX,
+            "view_id",
+            "project_id",
+            text("lower(name)"),
+            unique=True,
+        ),
+    )
+    name = Column(Text, nullable=False)
+    filters = Column(PortableJSON())
+    show_on_home = Column(Boolean, default=True, nullable=False)
+    project_id = Column(PortableUUID(), ForeignKey("projects.id"), nullable=False, index=True)
+    view_id = Column(
+        PortableUUID(),
+        ForeignKey("widget_configs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
 
 
 class User(Model, ModelMixin):

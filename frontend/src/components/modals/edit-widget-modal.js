@@ -30,6 +30,7 @@ const EditWidgetModal = ({
   onClose,
   isOpen,
   data,
+  kind = 'widget',
   ouiaId = 'edit-widget-modal',
 }) => {
   // const { primaryObject } = useContext(IbutsuContext);
@@ -57,8 +58,17 @@ const EditWidgetModal = ({
     componentLoaded,
   });
 
-  const onSaveModal = useCallback(() => {
+  const onSaveModal = useCallback(async () => {
     const updatedParams = { ...params };
+    widgetType.params?.forEach((param) => {
+      const value = updatedParams[param.name];
+      if (param.type === 'list' && typeof value === 'string') {
+        updatedParams[param.name] = value
+          .split('\n')
+          .map((val) => val.trim())
+          .filter(Boolean);
+      }
+    });
 
     // Convert activeFilters to API filter string for widgets that support filters
     const filterString = getActiveFiltersAsAPIString();
@@ -73,10 +83,11 @@ const EditWidgetModal = ({
       title,
       params: updatedParams,
       weight: parseInt(weight) || 0,
-      type: 'widget',
+      type: kind,
       widget: data.widget,
     };
-    onSave(updatedWidget);
+    // onSave may resolve to false when saving failed: keep the inputs
+    if ((await onSave(updatedWidget)) === false) return;
     setTitle('');
     setParams({});
     setWeight(0);
@@ -84,6 +95,8 @@ const EditWidgetModal = ({
     resetFilterContext();
   }, [
     params,
+    widgetType,
+    kind,
     getActiveFiltersAsAPIString,
     hasFilterParam,
     title,
@@ -106,7 +119,14 @@ const EditWidgetModal = ({
     const syncData = async () => {
       setTitle(data.title);
       setWeight(data.weight || 0);
-      setParams(data.params || {});
+      setParams(
+        Object.fromEntries(
+          Object.entries(data.params || {}).map(([key, value]) => [
+            key,
+            Array.isArray(value) ? value.join('\n') : value,
+          ]),
+        ),
+      );
     };
     syncData();
   }, [data]);
@@ -122,7 +142,7 @@ const EditWidgetModal = ({
     const fetchWidgetTypes = async () => {
       const response = await HttpClient.get(
         [Settings.serverUrl, 'widget', 'types'],
-        { type: 'widget' },
+        { type: kind },
       );
       const typesData = await HttpClient.handleResponse(response);
       typesData.types.forEach((type) => {
@@ -138,7 +158,7 @@ const EditWidgetModal = ({
     return () => {
       clearTimeout(debouncer);
     };
-  }, [data.widget]);
+  }, [data.widget, kind]);
 
   // Wrapper for onParamChange to match WidgetParameterFields expected signature
   const handleParamChange = useCallback(
@@ -177,7 +197,7 @@ const EditWidgetModal = ({
       onClose={onCloseModal}
       ouiaId={ouiaId}
     >
-      <ModalHeader title="Edit widget" />
+      <ModalHeader title={`Edit ${kind}`} />
       <ModalBody>
         {componentLoaded ? (
           <Form>
@@ -199,7 +219,7 @@ const EditWidgetModal = ({
                       icon={<ExclamationCircleIcon />}
                       variant="error"
                     >
-                      Please enter a title for this widget
+                      Please enter a title for this {kind}
                     </HelperTextItem>
                   </HelperText>
                 </FormHelperText>
@@ -217,7 +237,9 @@ const EditWidgetModal = ({
               <FormHelperText>
                 <HelperText>
                   <HelperTextItem variant="default">
-                    How widgets are ordered on the dashboard
+                    {kind === 'view'
+                      ? 'How views are ordered in the sidebar'
+                      : 'How widgets are ordered on the dashboard'}
                   </HelperTextItem>
                 </HelperText>
               </FormHelperText>

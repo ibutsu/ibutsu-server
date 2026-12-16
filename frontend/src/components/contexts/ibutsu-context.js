@@ -1,4 +1,4 @@
-import { createContext, useState } from 'react';
+import { createContext, useCallback, useState } from 'react';
 import { getDarkTheme } from '../../utilities';
 
 const IbutsuContext = createContext({ primaryType: 'project' });
@@ -8,6 +8,8 @@ const IbutsuContextProvider = (props) => {
   const [primaryObject, setPrimaryObject] = useState();
   const [defaultDashboard, setDefaultDashboard] = useState();
   const [darkTheme, setDarkTheme] = useState(() => getDarkTheme());
+  const [viewsVersion, setViewsVersion] = useState(0);
+  const refreshViews = useCallback(() => setViewsVersion((v) => v + 1), []);
 
   return (
     <IbutsuContext
@@ -20,6 +22,8 @@ const IbutsuContextProvider = (props) => {
         setDefaultDashboard: setDefaultDashboard,
         darkTheme: darkTheme,
         setDarkTheme: setDarkTheme,
+        viewsVersion: viewsVersion,
+        refreshViews: refreshViews,
       }}
     >
       {props.children}

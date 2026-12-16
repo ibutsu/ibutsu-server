@@ -16,6 +16,7 @@ import {
   parseFilter,
   apiParamsToFilters,
   getOperationsFromField,
+  parseAPIFilterString,
 } from './filters';
 
 import { buildBadge, exceptionToBadge } from './badges';
@@ -648,4 +649,32 @@ describe('Table Utilities', () => {
       });
     });
   });
+});
+
+describe('parseAPIFilterString', () => {
+  it.each([
+    ['component~^ui', { field: 'component', operator: 'regex', value: '^ui' }],
+    [
+      'component~^(a|b)',
+      { field: 'component', operator: 'regex', value: '^(a|b)' },
+    ],
+    ['env=prod', { field: 'env', operator: 'eq', value: 'prod' }],
+    [
+      ' summary.failures)1 ',
+      { field: 'summary.failures', operator: 'gte', value: '1' },
+    ],
+    [
+      'metadata.commit_hash!abc',
+      { field: 'metadata.commit_hash', operator: 'ne', value: 'abc' },
+    ],
+  ])('parses %s', (input, expected) => {
+    expect(parseAPIFilterString(input)).toEqual(expected);
+  });
+
+  it.each(['component', '', undefined, null, 42])(
+    'returns null for %s',
+    (input) => {
+      expect(parseAPIFilterString(input)).toBeNull();
+    },
+  );
 });

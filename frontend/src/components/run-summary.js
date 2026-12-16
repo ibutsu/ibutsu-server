@@ -1,95 +1,80 @@
 import { Label, LabelGroup } from '@patternfly/react-core';
 import { ICON_RESULT_MAP } from '../constants';
 
-const RunSummary = ({ summary }) => {
-  let passed = 0,
-    failed = 0,
-    errors = 0,
-    skipped = 0,
-    xfailed = 0,
-    xpassed = 0;
+// Display order, result status (as stored in results.result) and label title
+const STATUS_LABELS = [
+  ['passed', 'Passed'],
+  ['failed', 'Failed'],
+  ['error', 'Error'],
+  ['skipped', 'Skipped'],
+  ['xfailed', 'Xfailed'],
+  ['xpassed', 'Xpassed'],
+];
+
+const getStatusCounts = (summary) => {
+  const counts = {
+    passed: 0,
+    failed: 0,
+    error: 0,
+    skipped: 0,
+    xfailed: 0,
+    xpassed: 0,
+  };
   if (summary?.tests) {
-    passed = summary.tests;
+    counts.passed = summary.tests;
   }
   if (summary?.failures) {
-    passed -= summary.failures;
-    failed = summary.failures;
+    counts.passed -= summary.failures;
+    counts.failed = summary.failures;
   }
   if (summary?.errors) {
-    passed -= summary.errors;
-    errors = summary.errors;
+    counts.passed -= summary.errors;
+    counts.error = summary.errors;
   }
   if (summary?.skips) {
-    passed -= summary.skips;
-    skipped = summary.skips;
+    counts.passed -= summary.skips;
+    counts.skipped = summary.skips;
   }
   if (summary?.xfailures) {
-    xfailed = summary.xfailures;
+    counts.xfailed = summary.xfailures;
   }
   if (summary?.xpasses) {
-    passed -= summary.xpasses;
-    xpassed = summary.xpasses;
+    counts.passed -= summary.xpasses;
+    counts.xpassed = summary.xpasses;
   }
   if (summary?.passes) {
-    passed = summary.passes;
+    counts.passed = summary.passes;
   }
+  return counts;
+};
+
+// onStatusClick(status) makes each count clickable; activeStatus highlights
+// the selected one (filled) while the rest are outlined.
+const RunSummary = ({ summary, onStatusClick, activeStatus }) => {
+  if (!summary) {
+    return null;
+  }
+  const counts = getStatusCounts(summary);
   return (
-    <>
-      {summary && (
-        <LabelGroup aria-label="Result Counts">
-          {passed > 0 && (
-            <Label
-              icon={ICON_RESULT_MAP.passed}
-              variant="filled"
-              title="Passed"
-            >
-              {passed}
-            </Label>
-          )}
-          {failed > 0 && (
-            <Label
-              icon={ICON_RESULT_MAP.failed}
-              variant="filled"
-              title="Failed"
-            >
-              {failed}
-            </Label>
-          )}
-          {errors > 0 && (
-            <Label icon={ICON_RESULT_MAP.error} variant="filled" title="Error">
-              {errors}
-            </Label>
-          )}
-          {skipped > 0 && (
-            <Label
-              icon={ICON_RESULT_MAP.skipped}
-              variant="filled"
-              title="Skipped"
-            >
-              {skipped}
-            </Label>
-          )}
-          {xfailed > 0 && (
-            <Label
-              icon={ICON_RESULT_MAP.xfailed}
-              variant="filled"
-              title="Xfailed"
-            >
-              {xfailed}
-            </Label>
-          )}
-          {xpassed > 0 && (
-            <Label
-              icon={ICON_RESULT_MAP.xpassed}
-              variant="filled"
-              title="Xpassed"
-            >
-              {xpassed}
-            </Label>
-          )}
-        </LabelGroup>
+    <LabelGroup aria-label="Result Counts">
+      {STATUS_LABELS.filter(([status]) => counts[status] > 0).map(
+        ([status, title]) => (
+          <Label
+            key={status}
+            icon={ICON_RESULT_MAP[status]}
+            title={title}
+            {...(onStatusClick
+              ? {
+                  variant: activeStatus === status ? 'filled' : 'outline',
+                  onClick: () => onStatusClick(status),
+                }
+              : { variant: 'filled' })}
+          >
+            {counts[status]}
+          </Label>
+        ),
       )}
-    </>
+    </LabelGroup>
   );
 };
 
