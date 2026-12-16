@@ -44,7 +44,7 @@ RUN uv build && \
 # package manager). The virtualenv built above points at /usr/bin/python3.15,
 # which is the same interpreter shipped here.
 # ---------------------------------------------------------------------------
-FROM registry.access.redhat.com/hi/python:3.15-runtime@sha256:1818346fcc21e76817a1f34dbcfef0bee2ec6182ff2e15192311bc694ae3e7fc
+FROM registry.access.redhat.com/hi/python:3.15-runtime@sha256:5b012d596c3db09283f65bcaf60da6b254fa425c76992e4919fb88a98afc035e
 
 ENV PATH="/app/.venv/bin:$PATH"
 
