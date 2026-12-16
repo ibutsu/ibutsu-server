@@ -239,6 +239,31 @@ describe('IbutsuHeader', () => {
       });
     });
 
+    it('should limit the dropdown height to the space below the toggle', async () => {
+      const originalHeight = window.innerHeight;
+      window.innerHeight = 500;
+      const rectSpy = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue({ bottom: 100 });
+      try {
+        renderComponent();
+        vi.advanceTimersByTime(100);
+
+        const input = await screen.findByPlaceholderText('No active project');
+        fireEvent.click(input);
+
+        const option = await screen.findByText('Test Project');
+        const content = option.closest('.pf-v6-c-menu__content');
+        // 500 - 100 (toggle bottom) - 16 (margin)
+        expect(
+          content.style.getPropertyValue('--pf-v6-c-menu__content--MaxHeight'),
+        ).toBe('max(20rem, min(max(70vh, 40rem), 384px))');
+      } finally {
+        rectSpy.mockRestore();
+        window.innerHeight = originalHeight;
+      }
+    });
+
     it('should filter projects when typing', async () => {
       renderComponent();
       vi.advanceTimersByTime(100);
