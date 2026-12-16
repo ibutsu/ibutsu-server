@@ -7,6 +7,7 @@ import {
   Flex,
   FlexItem,
   PageSection,
+  Pagination,
   Spinner,
   Switch,
   Title,
@@ -23,6 +24,7 @@ import ToastWrapper from '../components/toast-wrapper';
 import NewWidgetWizard from '../components/modals/new-widget-wizard';
 import EditWidgetModal from '../components/modals/edit-widget-modal';
 import DeleteModal from '../components/modals/delete-modal';
+import usePagination from '../components/hooks/use-pagination';
 
 const GLOBAL_TOOLTIP = 'Global views are managed through the API';
 
@@ -47,24 +49,60 @@ const ViewManagement = () => {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editView, setEditView] = useState();
   const [deleteView, setDeleteView] = useState();
+  const {
+    page,
+    setPage,
+    onSetPage,
+    pageSize,
+    onSetPageSize,
+    totalItems,
+    setTotalItems,
+  } = usePagination({ setParams: false });
+
+  // Switching project starts over on page 1 behind the spinner
+  const [loadedProjectId, setLoadedProjectId] = useState(project_id);
+  if (loadedProjectId !== project_id) {
+    setLoadedProjectId(project_id);
+    setPage(1);
+    setIsLoading(true);
+  }
 
   useEffect(() => {
+    // A superseded request (older reload or previous project) must not
+    // overwrite the current list
+    let ignore = false;
     const fetchViews = async () => {
       try {
         const response = await HttpClient.get(
           [Settings.serverUrl, 'widget-config'],
-          { filter: ['type=view', `project_id=${project_id}`], pageSize: 100 },
+          {
+            filter: ['type=view', `project_id=${project_id}`],
+            page,
+            pageSize,
+          },
         );
         const data = await HttpClient.handleResponse(response);
+        if (ignore) return;
+        const total = data.pagination?.totalItems ?? 0;
+        const lastPage = Math.max(1, Math.ceil(total / pageSize));
+        if (page > lastPage) {
+          // e.g. the only view on the last page was deleted
+          setPage(lastPage);
+          return;
+        }
         setViews(data.widgets || []);
+        setTotalItems(total);
       } catch (error) {
+        if (ignore) return;
         showError('Error loading views', error);
-      } finally {
-        setIsLoading(false);
       }
+      setIsLoading(false);
     };
     fetchViews();
-  }, [project_id, reloadKey]);
+    return () => {
+      ignore = true;
+    };
+  }, [project_id, page, pageSize, reloadKey, setPage, setTotalItems]);
 
   useEffect(() => {
     const fetchTypes = async () => {
@@ -92,15 +130,18 @@ const ViewManagement = () => {
     refreshViews?.();
   }, [refreshViews]);
 
+  // Resolves to whether the request succeeded
   const mutate = useCallback(
     async (request, errorTitle) => {
       try {
         const response = await request();
         await HttpClient.handleResponse(response);
-        onMutated();
       } catch (error) {
         showError(errorTitle, error);
+        return false;
       }
+      onMutated();
+      return true;
     },
     [onMutated],
   );
@@ -119,10 +160,10 @@ const ViewManagement = () => {
     [mutate],
   );
 
+  // The modals stay open with their inputs until the save succeeds
   const onAddSave = useCallback(
-    (newView) => {
-      setIsAddOpen(false);
-      mutate(
+    async (newView) => {
+      const saved = await mutate(
         () =>
           HttpClient.post([Settings.serverUrl, 'widget-config'], {
             ...newView,
@@ -131,23 +172,29 @@ const ViewManagement = () => {
           }),
         'Error adding view',
       );
+      if (saved) setIsAddOpen(false);
+      return saved;
     },
     [mutate, project_id],
   );
 
   const onEditSave = useCallback(
-    (updated) => {
-      const view = editView;
-      setEditView();
-      mutate(
+    async (updated) => {
+      const saved = await mutate(
         () =>
           HttpClient.put(
-            [Settings.serverUrl, 'widget-config', view.id],
+            [Settings.serverUrl, 'widget-config', editView.id],
             {},
-            { ...updated, navigable: view.navigable, project: project_id },
+            {
+              ...updated,
+              navigable: editView.navigable,
+              project: project_id,
+            },
           ),
         'Error updating view',
       );
+      if (saved) setEditView();
+      return saved;
     },
     [editView, mutate, project_id],
   );
@@ -251,6 +298,15 @@ const ViewManagement = () => {
               </Tbody>
             </Table>
           )}
+          <Pagination
+            itemCount={totalItems}
+            page={page}
+            perPage={pageSize}
+            onSetPage={onSetPage}
+            onPerPageSelect={onSetPageSize}
+            isCompact
+            ouiaId="view-management-pagination"
+          />
         </CardBody>
       </Card>
       <NewWidgetWizard

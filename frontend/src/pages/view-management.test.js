@@ -9,6 +9,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import ViewManagement from './view-management';
 import { IbutsuContext } from '../components/contexts/ibutsu-context';
 import { HttpClient } from '../utilities/http';
+import { mockMatchMedia } from '../test-utils';
 
 vi.mock('../utilities/http');
 vi.mock('./settings', () => ({
@@ -77,7 +78,19 @@ const GLOBAL_VIEW = {
   params: {},
 };
 
+const PAGE_TWO_VIEW = {
+  ...PROJECT_VIEW,
+  id: '650e8400-e29b-41d4-a716-446655440003',
+  title: 'Page Two',
+};
+
 const ok = (body) => ({ ok: true, json: async () => body });
+
+// Two pages of views: page 2 holds PAGE_TWO_VIEW
+const pagedBody = (page) => ({
+  widgets: page === 2 ? [PAGE_TWO_VIEW] : [PROJECT_VIEW, GLOBAL_VIEW],
+  pagination: { page, pageSize: 20, totalItems: 21, totalPages: 2 },
+});
 
 describe('ViewManagement', () => {
   const refreshViews = vi.fn();
@@ -101,6 +114,8 @@ describe('ViewManagement', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // error toasts pick their theme from the color-scheme media query
+    mockMatchMedia();
     HttpClient.get.mockImplementation(async (url) =>
       url.includes('types')
         ? ok({
@@ -125,7 +140,11 @@ describe('ViewManagement', () => {
 
     expect(HttpClient.get).toHaveBeenCalledWith(
       ['http://localhost:8080/api', 'widget-config'],
-      { filter: ['type=view', `project_id=${PROJECT_ID}`], pageSize: 100 },
+      {
+        filter: ['type=view', `project_id=${PROJECT_ID}`],
+        page: 1,
+        pageSize: 20,
+      },
     );
     expect(HttpClient.get).toHaveBeenCalledWith(
       ['http://localhost:8080/api', 'widget', 'types'],
@@ -151,6 +170,88 @@ describe('ViewManagement', () => {
       'true',
     );
   });
+
+  it('pages through views beyond the first page', async () => {
+    HttpClient.get.mockImplementation(async (url, params) =>
+      url.includes('types') ? ok({ types: [] }) : ok(pagedBody(params.page)),
+    );
+    renderPage();
+    await waitForTable();
+
+    fireEvent.click(screen.getByRole('button', { name: /go to next page/i }));
+
+    expect(await screen.findByText('Page Two')).toBeInTheDocument();
+    expect(screen.queryByText('Triage')).not.toBeInTheDocument();
+    expect(HttpClient.get).toHaveBeenLastCalledWith(
+      ['http://localhost:8080/api', 'widget-config'],
+      {
+        filter: ['type=view', `project_id=${PROJECT_ID}`],
+        page: 2,
+        pageSize: 20,
+      },
+    );
+  });
+
+  it('ignores a list response superseded by a newer request', async () => {
+    let listCalls = 0;
+    const pending = [];
+    HttpClient.get.mockImplementation((url, params) => {
+      if (url.includes('types')) return Promise.resolve(ok({ types: [] }));
+      listCalls += 1;
+      const body = pagedBody(params.page);
+      if (listCalls === 1) return Promise.resolve(ok(body));
+      return new Promise((resolve) => pending.push(() => resolve(ok(body))));
+    });
+    renderPage();
+    await waitForTable();
+
+    // A toggle reloads page 1; moving to page 2 supersedes that reload
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Show Triage in sidebar'));
+    });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: /go to next page/i }));
+    await waitFor(() => expect(pending).toHaveLength(2));
+
+    await act(async () => pending[1]());
+    expect(await screen.findByText('Page Two')).toBeInTheDocument();
+    await act(async () => {
+      pending[0]();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByText('Page Two')).toBeInTheDocument();
+    expect(screen.queryByText('Triage')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['add', 'add-view-button', 'mock-wizard-save', 'post'],
+    ['edit', `edit-view-${PROJECT_VIEW.id}`, 'mock-edit-save', 'put'],
+  ])(
+    'keeps the %s modal open until saving succeeds',
+    async (_, openId, saveId, method) => {
+      HttpClient[method].mockRejectedValueOnce(new Error('Server error'));
+      renderPage();
+      await waitForTable();
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId(openId));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId(saveId));
+      });
+      expect(HttpClient[method]).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId(saveId)).toBeInTheDocument();
+      expect(refreshViews).not.toHaveBeenCalled();
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId(saveId));
+      });
+      await waitFor(() =>
+        expect(screen.queryByTestId(saveId)).not.toBeInTheDocument(),
+      );
+      expect(refreshViews).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('toggling the sidebar switch PUTs navigable false', async () => {
     renderPage();

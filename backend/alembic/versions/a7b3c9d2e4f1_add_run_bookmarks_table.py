@@ -31,17 +31,23 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["project_id"], ["projects.id"]),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("id"),
-        sa.UniqueConstraint(
-            "view_id", "project_id", "name", name="uq_run_bookmarks_view_project_name"
-        ),
     )
     op.create_index(
         op.f("ix_run_bookmarks_project_id"), "run_bookmarks", ["project_id"], unique=False
     )
     op.create_index(op.f("ix_run_bookmarks_view_id"), "run_bookmarks", ["view_id"], unique=False)
+    # Bookmark names are unique case-insensitively per view and project. lower() expression
+    # indexes are supported by both PostgreSQL and SQLite (3.9+).
+    op.create_index(
+        "uq_run_bookmarks_view_project_name",
+        "run_bookmarks",
+        ["view_id", "project_id", sa.text("lower(name)")],
+        unique=True,
+    )
 
 
 def downgrade() -> None:
+    op.drop_index("uq_run_bookmarks_view_project_name", table_name="run_bookmarks")
     op.drop_index(op.f("ix_run_bookmarks_view_id"), table_name="run_bookmarks")
     op.drop_index(op.f("ix_run_bookmarks_project_id"), table_name="run_bookmarks")
     op.drop_table("run_bookmarks")

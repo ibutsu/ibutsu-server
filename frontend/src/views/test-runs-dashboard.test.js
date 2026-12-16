@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -77,7 +78,18 @@ const getCalls = (path) =>
     ([url]) => url[url.length - 1] === path || url.join('/').endsWith(path),
   );
 
-const renderView = (route = `/project/${project.id}/view/${VIEW_ID}`) =>
+const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+
+// Let pending promise chains (response -> json -> setState) settle
+const flushPromises = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+const renderView = (
+  route = `/project/${project.id}/view/${VIEW_ID}`,
+  testView = view,
+) =>
   render(
     <MemoryRouter initialEntries={[route]}>
       <IbutsuContext value={{ primaryObject: project, primaryType: 'project' }}>
@@ -86,7 +98,7 @@ const renderView = (route = `/project/${project.id}/view/${VIEW_ID}`) =>
             path="/project/:project_id/view/:view_id"
             element={
               <FilterProvider key={VIEW_ID} fieldOptions={[]}>
-                <TestRunsDashboardView view={view} />
+                <TestRunsDashboardView view={testView} />
               </FilterProvider>
             }
           />
@@ -136,6 +148,59 @@ describe('TestRunsDashboardView', () => {
       days: 30,
     });
     expect(getCalls('run')).toHaveLength(0);
+  });
+
+  it('clamps the configured Home lookback to the API maximum', async () => {
+    renderView(undefined, { ...view, params: { home_days: 999 } });
+
+    await waitFor(() => expect(getCalls('home')).toHaveLength(1));
+    expect(getCalls('home')[0][1].days).toBe(365);
+  });
+
+  it('ignores a run response superseded by newer filters', async () => {
+    const apiRun = createMockRun({
+      id: TEST_UUIDS.RUN_2,
+      component: 'api-backend',
+    });
+    const baseGet = HttpClient.get.getMockImplementation();
+    const pending = [];
+    HttpClient.get.mockImplementation((url, params) =>
+      url.at(-1) === 'run'
+        ? new Promise((resolve) => pending.push({ params, resolve }))
+        : baseGet(url, params),
+    );
+    renderView(`/project/${project.id}/view/${VIEW_ID}?component=[regex]ui`);
+
+    await waitFor(() => expect(pending.length).toBeGreaterThan(0));
+    fireEvent.change(
+      document.querySelector(
+        '[data-ouia-component-id="triage-filter-component"]',
+      ),
+      { target: { value: 'api' } },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() =>
+      expect(
+        pending.some(({ params }) => params.filter.includes('component~api')),
+      ).toBe(true),
+    );
+
+    // pageSize matches the requested one so no pagination echo refetch runs
+    const respond = (runs) =>
+      ok(createMockRunsResponse(runs, { page: 1, pageSize: 20 }));
+    const isNewest = ({ params }) => params.filter.includes('component~api');
+    pending
+      .filter(isNewest)
+      .forEach(({ resolve }) => resolve(respond([apiRun])));
+    expect(await screen.findByText('api-backend')).toBeInTheDocument();
+
+    // the older request for component~ui resolves last
+    pending
+      .filter((request) => !isNewest(request))
+      .forEach(({ resolve }) => resolve(respond([run])));
+    await flushPromises();
+    expect(screen.getByText('api-backend')).toBeInTheDocument();
+    expect(screen.queryByText('ui-frontend')).not.toBeInTheDocument();
   });
 
   it('opens Runs with URL filters applied', async () => {
@@ -217,6 +282,40 @@ describe('TestRunsDashboardView', () => {
     expect(
       await screen.findByText('A bookmark with this name already exists'),
     ).toBeInTheDocument();
+  });
+
+  it('submits once and blocks closing while a save is pending', async () => {
+    let resolvePost;
+    HttpClient.post.mockReturnValue(
+      new Promise((resolve) => {
+        resolvePost = resolve;
+      }),
+    );
+    renderView(`/project/${project.id}/view/${VIEW_ID}?component=[regex]ui`);
+
+    const saveButton = await screen.findByRole('button', {
+      name: 'Save current view',
+    });
+    await waitFor(() => expect(saveButton).toBeEnabled());
+    fireEvent.click(saveButton);
+    const nameInput = screen.getByRole('textbox', { name: /name/i });
+    fireEvent.change(nameInput, { target: { value: 'Mine' } });
+    // Enter twice in the name field submits the form twice
+    fireEvent.submit(nameInput.closest('form'));
+    fireEvent.submit(nameInput.closest('form'));
+
+    expect(HttpClient.post).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    await act(async () => {
+      resolvePost({ ok: true, status: 201, json: async () => bookmarkA });
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    expect(HttpClient.post).toHaveBeenCalledTimes(1);
   });
 
   it('selecting a bookmark replaces filters and switches to Runs', async () => {

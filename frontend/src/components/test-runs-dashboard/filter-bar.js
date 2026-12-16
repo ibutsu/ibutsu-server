@@ -18,7 +18,11 @@ import { filtersToAPIParams, parseAPIFilterString } from '../../utilities';
 import { fieldLabel } from './fields';
 
 const MIN_FAILURES_FIELD = 'summary.failures';
+const QUICK_OPERATOR = 'regex';
+const MIN_FAILURES_OPERATOR = 'gte';
 const HIDE = ['project_id'];
+
+const draftValue = (value) => String(value ?? '').trim();
 
 const FilterBarInputs = ({
   fields,
@@ -26,47 +30,53 @@ const FilterBarInputs = ({
   replaceFilters,
   updateFilters,
 }) => {
-  const findValue = (field) =>
-    activeFilters?.find((f) => f.field === field)?.value ?? '';
+  // Inputs only own filters with their own operator; e.g. `component!backend`
+  // or an exact match from a table cell is not a quick regex filter.
+  const isQuickFilter = (f) =>
+    (fields.includes(f.field) && f.operator === QUICK_OPERATOR) ||
+    (f.field === MIN_FAILURES_FIELD && f.operator === MIN_FAILURES_OPERATOR);
+
+  const findValue = (field, operator) =>
+    draftValue(
+      activeFilters?.find((f) => f.field === field && f.operator === operator)
+        ?.value,
+    );
 
   const [drafts, setDrafts] = useState(() =>
-    Object.fromEntries(fields.map((field) => [field, findValue(field)])),
+    Object.fromEntries(
+      fields.map((field) => [field, findValue(field, QUICK_OPERATOR)]),
+    ),
   );
   const [minFailures, setMinFailures] = useState(() =>
-    findValue(MIN_FAILURES_FIELD),
+    findValue(MIN_FAILURES_FIELD, MIN_FAILURES_OPERATOR),
   );
   const [expression, setExpression] = useState('');
   const [expressionError, setExpressionError] = useState(false);
 
   const onApply = () => {
-    const quickFields = [...fields, MIN_FAILURES_FIELD];
-    const kept = (activeFilters || []).filter(
-      (f) => f.field !== 'project_id' && !quickFields.includes(f.field),
-    );
     const quick = fields
-      .filter((field) => drafts[field]?.trim())
       .map((field) => ({
         field,
-        operator: 'regex',
-        value: drafts[field].trim(),
-      }));
-    const minFailuresValue = String(minFailures).trim();
-    replaceFilters(
-      [
-        ...kept,
-        ...quick,
-        ...(minFailuresValue
-          ? [
-              {
-                field: MIN_FAILURES_FIELD,
-                operator: 'gte',
-                value: minFailuresValue,
-              },
-            ]
-          : []),
-      ],
-      { hash: '#runs' },
+        operator: QUICK_OPERATOR,
+        value: draftValue(drafts[field]),
+      }))
+      .filter((f) => f.value);
+    const minFailuresValue = draftValue(minFailures);
+    if (minFailuresValue) {
+      quick.push({
+        field: MIN_FAILURES_FIELD,
+        operator: MIN_FAILURES_OPERATOR,
+        value: minFailuresValue,
+      });
+    }
+    // One filter per field: a filled input replaces whatever that field had,
+    // other filters survive unless they are quick filters (cleared inputs).
+    const replaced = new Set(quick.map((f) => f.field));
+    const kept = (activeFilters || []).filter(
+      (f) =>
+        f.field !== 'project_id' && !isQuickFilter(f) && !replaced.has(f.field),
     );
+    replaceFilters([...kept, ...quick], { hash: '#runs' });
   };
 
   const onReset = () => replaceFilters([], { hash: '#home' });

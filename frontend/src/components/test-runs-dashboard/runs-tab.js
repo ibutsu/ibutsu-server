@@ -33,7 +33,10 @@ const TestRunsList = ({ fields, projectId, onSelectResult }) => {
 
   useEffect(() => {
     if (!activeFilters) return;
+    // A superseded request must not overwrite the rows of the current filters
+    let ignore = false;
     const fetchData = async () => {
+      setFetching(true);
       setIsError(false);
       try {
         const response = await HttpClient.get([Settings.serverUrl, 'run'], {
@@ -43,11 +46,13 @@ const TestRunsList = ({ fields, projectId, onSelectResult }) => {
           filter: filtersToAPIParams(activeFilters),
         });
         const data = await HttpClient.handleResponse(response);
+        if (ignore) return;
         setRuns(data.runs || []);
         setPage(data.pagination.page);
         setPageSize(data.pagination.pageSize);
         setTotalItems(data.pagination.totalItems);
       } catch (error) {
+        if (ignore) return;
         console.error('Error fetching run data:', error);
         setRuns([]);
         setIsError(true);
@@ -58,7 +63,10 @@ const TestRunsList = ({ fields, projectId, onSelectResult }) => {
     const debouncer = setTimeout(() => {
       fetchData();
     }, 150);
-    return () => clearTimeout(debouncer);
+    return () => {
+      ignore = true;
+      clearTimeout(debouncer);
+    };
   }, [activeFilters, page, pageSize, setPage, setPageSize, setTotalItems]);
 
   const { expanded, expandedRowIds, onStatusClick, onCollapse } =

@@ -58,7 +58,7 @@ const EditWidgetModal = ({
     componentLoaded,
   });
 
-  const onSaveModal = useCallback(() => {
+  const onSaveModal = useCallback(async () => {
     const updatedParams = { ...params };
     widgetType.params?.forEach((param) => {
       const value = updatedParams[param.name];
@@ -86,7 +86,8 @@ const EditWidgetModal = ({
       type: kind,
       widget: data.widget,
     };
-    onSave(updatedWidget);
+    // onSave may resolve to false when saving failed: keep the inputs
+    if ((await onSave(updatedWidget)) === false) return;
     setTitle('');
     setParams({});
     setWeight(0);

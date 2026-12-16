@@ -18,6 +18,19 @@ export const getViewFields = (params) => {
   return DEFAULT_FIELDS;
 };
 
+export const DEFAULT_HOME_DAYS = 30;
+// Bounds of the /run-bookmark/home `days` parameter
+export const MAX_HOME_DAYS = 365;
+
+// Home lookback from the view's `home_days` param, kept within the API bounds
+export const getHomeDays = (params) => {
+  const days = Math.trunc(Number(params?.home_days));
+  if (!Number.isFinite(days) || days < 1) {
+    return DEFAULT_HOME_DAYS;
+  }
+  return Math.min(days, MAX_HOME_DAYS);
+};
+
 export const getRunFieldValue = (run, field) => {
   if (field.startsWith('metadata.')) {
     return field

@@ -501,7 +501,9 @@ WIDGET_TYPES = {
             },
             {
                 "name": "home_days",
-                "description": "How many days back Home looks for each bookmark's latest run",
+                "description": (
+                    "How many days back Home looks for each bookmark's latest run (1-365)"
+                ),
                 "type": "integer",
                 "default": 30,
             },

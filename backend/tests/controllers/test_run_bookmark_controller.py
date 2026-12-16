@@ -4,6 +4,7 @@ from uuid import uuid4
 import pytest
 
 from ibutsu_server.constants import MAX_RUN_BOOKMARKS
+from ibutsu_server.controllers import run_bookmark_controller
 from ibutsu_server.db import db
 from ibutsu_server.db.models import RunBookmark, Token
 from ibutsu_server.util.jwt import generate_token
@@ -131,6 +132,38 @@ def test_add_run_bookmark_validation(
 
     response = _add_bookmark(client, headers, project, view, **overrides)
     assert response.status_code == expected_status, response.text
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("operation", ["create", "rename"])
+def test_run_bookmark_name_index_rejects_concurrent_duplicate(
+    flask_app, dashboard_view, auth_headers, monkeypatch, operation
+):
+    """A request that passed the duplicate pre-check before a competing commit gets a 409."""
+    client, jwt_token = flask_app
+    headers = auth_headers(jwt_token)
+    project, view = dashboard_view
+    assert _add_bookmark(client, headers, project, view, name="UI failures").status_code == 201
+    other = _add_bookmark(client, headers, project, view, name="Other")
+    assert other.status_code == 201, other.text
+
+    # Simulate the race window: the pre-check saw no duplicate
+    monkeypatch.setattr(run_bookmark_controller, "_name_exists", lambda *_, **__: False)
+    if operation == "create":
+        response = _add_bookmark(client, headers, project, view, name="ui FAILURES")
+    else:
+        response = client.put(
+            f"/api/run-bookmark/{other.json()['id']}", headers=headers, json={"name": "ui FAILURES"}
+        )
+    assert response.status_code == 409, response.text
+    assert "already exists" in response.text
+
+    response = client.get(
+        "/api/run-bookmark",
+        headers=headers,
+        params={"view_id": str(view.id), "project_id": str(project.id)},
+    )
+    assert [b["name"] for b in response.json()["bookmarks"]] == ["Other", "UI failures"]
 
 
 @pytest.mark.integration

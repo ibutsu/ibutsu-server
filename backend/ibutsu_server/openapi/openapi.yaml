@@ -2952,10 +2952,13 @@ components:
               bookmark:
                 $ref: '#/components/schemas/RunBookmark'
               run:
-                allOf:
-                  - $ref: '#/components/schemas/Run'
-                nullable: true
                 description: The latest matching run, or null when none is in the window
+                oneOf:
+                  - $ref: '#/components/schemas/Run'
+                  - type: object
+                    nullable: true
+                    enum:
+                      - null
     DashboardList:
       type: object
       properties:

@@ -77,7 +77,7 @@ const NewWidgetWizard = ({
     resetFilterContext();
   }, [resetFilterContext]);
 
-  const onSave = useCallback(() => {
+  const onSave = useCallback(async () => {
     let newParams = {};
     Object.entries(params).forEach((paramPair) => {
       const param = selectedType.params?.find((el) => el.name === paramPair[0]);
@@ -114,7 +114,8 @@ const NewWidgetWizard = ({
         project_id: dashboard.project_id,
       }),
     };
-    saveCallback(newWidget);
+    // saveCallback may resolve to false when saving failed: keep the inputs
+    if ((await saveCallback(newWidget)) === false) return;
     clearState();
   }, [
     params,

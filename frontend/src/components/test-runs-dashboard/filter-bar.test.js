@@ -41,6 +41,8 @@ describe('TriageFilterBar', () => {
     renderBar([
       PROJECT_FILTER,
       { field: 'component', operator: 'regex', value: '^ui' },
+      // not a regex filter, so it is not what the env input edits
+      { field: 'env', operator: 'eq', value: 'prod' },
       { field: 'summary.failures', operator: 'gte', value: '2' },
     ]);
     expect(input('triage-filter-component')).toHaveValue('^ui');
@@ -75,6 +77,65 @@ describe('TriageFilterBar', () => {
       ],
       { hash: '#runs' },
     );
+  });
+
+  it.each([
+    [
+      'keeps a negated quick field when another input changes',
+      [{ field: 'component', operator: 'ne', value: 'backend' }],
+      { 'min-failures': '1' },
+      [
+        { field: 'component', operator: 'ne', value: 'backend' },
+        { field: 'summary.failures', operator: 'gte', value: '1' },
+      ],
+    ],
+    [
+      'keeps an exact match from a table cell',
+      [{ field: 'env', operator: 'eq', value: 'prod' }],
+      { component: 'ui' },
+      [
+        { field: 'env', operator: 'eq', value: 'prod' },
+        { field: 'component', operator: 'regex', value: 'ui' },
+      ],
+    ],
+    [
+      'keeps a non-gte failures filter',
+      [{ field: 'summary.failures', operator: 'lt', value: '3' }],
+      { env: 'stage' },
+      [
+        { field: 'summary.failures', operator: 'lt', value: '3' },
+        { field: 'env', operator: 'regex', value: 'stage' },
+      ],
+    ],
+    [
+      'replaces a field filter when its input is filled',
+      [{ field: 'component', operator: 'ne', value: 'backend' }],
+      { component: 'ui' },
+      [{ field: 'component', operator: 'regex', value: 'ui' }],
+    ],
+    [
+      'stringifies numeric filter values',
+      [
+        { field: 'env', operator: 'regex', value: 5 },
+        { field: 'summary.failures', operator: 'gte', value: 2 },
+      ],
+      {},
+      [
+        { field: 'env', operator: 'regex', value: '5' },
+        { field: 'summary.failures', operator: 'gte', value: '2' },
+      ],
+    ],
+  ])('Apply %s', (_, activeFilters, edits, expected) => {
+    const ctx = renderBar([PROJECT_FILTER, ...activeFilters]);
+
+    Object.entries(edits).forEach(([key, value]) => {
+      fireEvent.change(input(`triage-filter-${key}`), { target: { value } });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(ctx.replaceFilters).toHaveBeenCalledWith(expected, {
+      hash: '#runs',
+    });
   });
 
   it('Enter in a quick input applies', async () => {

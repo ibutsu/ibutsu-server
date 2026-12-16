@@ -3,6 +3,7 @@ from http import HTTPStatus
 
 from flask import request
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 
 from ibutsu_server.constants import (
     MAX_RUN_BOOKMARKS,
@@ -11,7 +12,7 @@ from ibutsu_server.constants import (
     TEST_RUNS_DASHBOARD_VIEW,
 )
 from ibutsu_server.db import db
-from ibutsu_server.db.models import Run, RunBookmark, WidgetConfig
+from ibutsu_server.db.models import RUN_BOOKMARK_NAME_INDEX, Run, RunBookmark, WidgetConfig
 from ibutsu_server.filters import apply_filters, convert_filter, has_project_filter
 from ibutsu_server.util.projects import get_project, project_has_user
 from ibutsu_server.util.query import get_offset
@@ -84,6 +85,23 @@ def _name_exists(view_id, project_id, name, exclude_id=None):
     if exclude_id:
         query = query.where(RunBookmark.id != exclude_id)
     return db.session.execute(query.limit(1)).first() is not None
+
+
+def _commit_bookmark():
+    """Commit the session, mapping a name-index violation to the duplicate error.
+
+    _name_exists() gives a friendly early 409; the unique index settles concurrent writes.
+
+    :returns: an error tuple, or None on success
+    """
+    try:
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        if RUN_BOOKMARK_NAME_INDEX in str(error.orig):
+            return DUPLICATE_ERROR
+        raise
+    return None
 
 
 def _get_bookmark_for_user(id_, user):
@@ -176,8 +194,7 @@ def add_run_bookmark(body=None, token_info=None, user=None):
         view_id=view.id,
     )
     db.session.add(bookmark)
-    db.session.commit()
-    return bookmark.to_dict(), HTTPStatus.CREATED
+    return _commit_bookmark() or (bookmark.to_dict(), HTTPStatus.CREATED)
 
 
 @validate_uuid
@@ -218,8 +235,7 @@ def update_run_bookmark(id_, body=None, token_info=None, user=None):
         bookmark.filters = filters
     if "show_on_home" in body_data:
         bookmark.show_on_home = bool(body_data["show_on_home"])
-    db.session.commit()
-    return bookmark.to_dict()
+    return _commit_bookmark() or bookmark.to_dict()
 
 
 @validate_uuid

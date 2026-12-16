@@ -573,10 +573,14 @@ describe('NewWidgetWizard', () => {
   });
 
   describe('Widget saving', () => {
-    it.each(['widget', 'view'])(
-      'should parse integer parameters and save type %s',
-      async (kind) => {
-        const saveCallback = vi.fn();
+    it.each([
+      ['widget', undefined, false],
+      ['view', undefined, false],
+      ['view', false, true],
+    ])(
+      'should parse integer parameters and save type %s (save resolves %s)',
+      async (kind, saveResult, keepsInputs) => {
+        const saveCallback = vi.fn().mockResolvedValue(saveResult);
         renderWizard({ saveCallback, kind });
 
         // Complete wizard with custom builds value
@@ -647,6 +651,8 @@ describe('NewWidgetWizard', () => {
             }),
           );
         });
+        // A failed save (false) keeps the entered title on the review step
+        expect(screen.queryByText('Test Widget') !== null).toBe(keepsInputs);
       },
     );
   });

@@ -601,7 +601,11 @@ describe('EditWidgetModal', () => {
       });
     });
 
-    it('should reset form after save', async () => {
+    it.each([
+      ['resets the form when onSave succeeds', undefined, ''],
+      ['keeps the form when onSave resolves false', false, 'Updated Widget'],
+    ])('%s', async (_, saveResult, expectedTitle) => {
+      mockOnSave.mockResolvedValueOnce(saveResult);
       renderModal();
 
       await waitFor(() => {
@@ -620,8 +624,9 @@ describe('EditWidgetModal', () => {
         fireEvent.click(saveButton);
       });
 
+      expect(mockOnSave).toHaveBeenCalledTimes(1);
       await waitFor(() => {
-        expect(titleInput).toHaveValue('');
+        expect(titleInput).toHaveValue(expectedTitle);
       });
     });
   });

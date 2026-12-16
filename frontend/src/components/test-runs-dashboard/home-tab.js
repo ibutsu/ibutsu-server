@@ -11,9 +11,8 @@ import { TableVariant } from '@patternfly/react-table';
 import { HttpClient } from '../../utilities/http';
 import { Settings } from '../../pages/settings';
 import FilterTable from '../filtering/filtered-table-card';
+import { getHomeDays } from './fields';
 import { buildRunRow, columns, useRunExpansion } from './run-rows';
-
-const DEFAULT_HOME_DAYS = 30;
 
 const TestRunsHome = ({
   view,
@@ -22,7 +21,7 @@ const TestRunsHome = ({
   reloadKey,
   onSelectResult,
 }) => {
-  const days = Number(view.params?.home_days) || DEFAULT_HOME_DAYS;
+  const days = getHomeDays(view.params);
   const [data, setData] = useState();
   const [isError, setIsError] = useState(false);
 

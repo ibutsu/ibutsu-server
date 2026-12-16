@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import {
   Button,
@@ -23,6 +23,8 @@ const SaveBookmarkModal = ({ isOpen, saveCallback, closeCallback }) => {
   const [showOnHome, setShowOnHome] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  // Synchronous guard: a second Enter can arrive before `saving` re-renders
+  const savingRef = useRef(false);
 
   const reset = useCallback(() => {
     setName('');
@@ -31,25 +33,34 @@ const SaveBookmarkModal = ({ isOpen, saveCallback, closeCallback }) => {
   }, []);
 
   const onSave = useCallback(async () => {
+    if (savingRef.current) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setError('A bookmark name is required');
       return;
     }
+    savingRef.current = true;
     setSaving(true);
-    const saveError = await saveCallback({
-      name: trimmed,
-      show_on_home: showOnHome,
-    });
-    setSaving(false);
-    if (saveError) {
-      setError(saveError);
-      return;
+    try {
+      const saveError = await saveCallback({
+        name: trimmed,
+        show_on_home: showOnHome,
+      });
+      if (saveError) {
+        setError(saveError);
+        return;
+      }
+      reset();
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
-    reset();
   }, [name, showOnHome, saveCallback, reset]);
 
+  // Closing is blocked while saving so a pending save cannot close or write
+  // its result into a later session of the modal.
   const onClose = useCallback(() => {
+    if (savingRef.current) return;
     reset();
     closeCallback();
   }, [reset, closeCallback]);
@@ -81,6 +92,7 @@ const SaveBookmarkModal = ({ isOpen, saveCallback, closeCallback }) => {
               }}
               validated={error ? 'error' : 'default'}
               isRequired
+              isDisabled={saving}
               ouiaId="bookmark-name-input"
             />
             {error && (
@@ -96,6 +108,7 @@ const SaveBookmarkModal = ({ isOpen, saveCallback, closeCallback }) => {
             label="Show on Home"
             isChecked={showOnHome}
             onChange={(_, checked) => setShowOnHome(checked)}
+            isDisabled={saving}
             ouiaId="bookmark-show-on-home"
           />
         </Form>
@@ -112,6 +125,7 @@ const SaveBookmarkModal = ({ isOpen, saveCallback, closeCallback }) => {
         <Button
           variant="link"
           onClick={onClose}
+          isDisabled={saving}
           ouiaId="save-bookmark-cancel-button"
         >
           Cancel
