@@ -5,7 +5,7 @@
 # Ships bash, dnf and pip. Nothing from this stage ends up in the runtime image
 # except /app (application + virtualenv) and libmagic.
 # ---------------------------------------------------------------------------
-FROM registry.access.redhat.com/hi/python:3.15-builder@sha256:e522d287706e7af26ce3223afeda65956f86f9aa4a88c8bbb10fca4cbbf40333 AS builder
+FROM registry.access.redhat.com/hi/python:3.15-builder@sha256:1a7d86bc419d4b184129a011c04fed4fa831e2bccfbdab75c16ae0d778f516e8 AS builder
 
 # renovate: datasource=pypi depName=uv
 ARG UV_VERSION=0.13.15
