@@ -33,7 +33,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
-          version: "0.13.16"
+          version: "0.14.0"
           # setup-uv v10.4.2 does not bundle a checksum for uv 0.13.16 yet; remove once it does
           checksum: "26978cb79bfc8ce241cbe9d991003bd83a261c4e585d54c8a02901ee4783f806"
           enable-cache: true
@@ -56,7 +56,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
-          version: "0.13.16"
+          version: "0.14.0"
           # setup-uv v10.4.2 does not bundle a checksum for uv 0.13.16 yet; remove once it does
           checksum: "26978cb79bfc8ce241cbe9d991003bd83a261c4e585d54c8a02901ee4783f806"
           enable-cache: true
