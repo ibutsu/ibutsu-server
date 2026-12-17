@@ -8,7 +8,7 @@
 FROM registry.access.redhat.com/hi/python:3.15-builder@sha256:093c48978108ba6247348e6844cd647ae7468f8395b07b6bd47eb5af59eda8ce AS builder
 
 # renovate: datasource=pypi depName=uv
-ARG UV_VERSION=0.13.16
+ARG UV_VERSION=0.14.0
 ARG UV_GROUPS="server,migrations"
 ARG EXTRA_GROUPS=""
 
