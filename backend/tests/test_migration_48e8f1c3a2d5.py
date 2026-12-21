@@ -10,8 +10,11 @@ from alembic.operations import Operations
 
 INDEX_NAMES = ("ix_runs_source_trgm",)
 
+# Offline there is no catalog to check for an invalid index left by an interrupted
+# build, so the upgrade first drops the index it is about to create.
 UPGRADE_SQL = (
     "CREATE EXTENSION IF NOT EXISTS pg_trgm",
+    "DROP INDEX CONCURRENTLY IF EXISTS ix_runs_source_trgm",
     "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_runs_source_trgm "
     "ON runs USING gin (source gin_trgm_ops)",
 )
@@ -85,13 +88,12 @@ def test_sqlite_upgrade_and_downgrade(migration_module, monkeypatch):
 
 
 def _assert_ordered_in_autocommit_block(sql, statements):
-    positions = []
-    for statement in statements:
-        assert statement in sql
-        positions.append(sql.index(statement))
-    assert positions == sorted(positions)
-    assert sql.index("COMMIT;") < positions[0]
-    assert sql.index("BEGIN;") > positions[-1]
+    """The block between COMMIT and BEGIN holds exactly these statements, in order."""
+    start = sql.index("COMMIT;") + len("COMMIT;")
+    end = sql.rindex("BEGIN;")
+    assert start < end
+    emitted = [" ".join(part.split()) for part in sql[start:end].split(";") if part.strip()]
+    assert emitted == list(statements)
 
 
 @pytest.mark.parametrize("bind_returns_none", [False, True])
@@ -179,30 +181,33 @@ class _FakeOp:
         pytest.param((True, "public"), False, None, id="index-valid"),
         pytest.param((False, "public"), False, "public", id="index-invalid"),
         pytest.param((False, "tenant_a"), False, "tenant_a", id="index-invalid-other-schema"),
-        pytest.param((False, "public"), True, None, id="offline-skips-lookup"),
+        pytest.param(None, True, None, id="offline-drops-unconditionally"),
     ],
 )
-def test_postgresql_online_upgrade_recovers_invalid_index(
+def test_postgresql_upgrade_recovers_invalid_index(
     migration_module, monkeypatch, catalog_row, as_sql, expected_drop_schema
 ):
-    """Only an invalid leftover index is dropped (schema-qualified, concurrently) before create."""
+    """Online, only an invalid leftover index is dropped (schema-qualified); offline, always."""
     fake_op = _FakeOp(catalog_row, as_sql=as_sql)
     monkeypatch.setattr(migration_module, "op", fake_op)
 
     migration_module.upgrade()
 
     names = [call[0] for call in fake_op.calls]
-    if expected_drop_schema is None:
+    no_drop = not as_sql and expected_drop_schema is None
+    if no_drop:
         assert "drop_index" not in names
     else:
         drop = next(call for call in fake_op.calls if call[0] == "drop_index")
         assert drop[1] == "ix_runs_source_trgm"
-        assert drop[2] == {
+        expected_kwargs = {
             "table_name": "runs",
-            "schema": expected_drop_schema,
             "postgresql_concurrently": True,
             "if_exists": True,
         }
+        if not as_sql:
+            expected_kwargs["schema"] = expected_drop_schema
+        assert drop[2] == expected_kwargs
 
     # Catalog is consulted exactly once online, never offline.
     expected_queries = (
@@ -212,7 +217,7 @@ def test_postgresql_online_upgrade_recovers_invalid_index(
 
     # Cleanup must run inside the autocommit block, after the extension and before the create.
     expected_order = ["begin_autocommit", "execute"]
-    if expected_drop_schema is not None:
+    if not no_drop:
         expected_order.append("drop_index")
     expected_order += ["create_index", "end_autocommit"]
     assert names == expected_order
